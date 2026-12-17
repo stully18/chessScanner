@@ -20,7 +20,7 @@ class Board(QWidget):
         self.board = chess.Board()
         self.side = True
         self.selected = self.drag = self.arrow = self.motion = None
-        self.played = None
+        self.played = self.ghost = None
         self.white = self.old_white = 0.5
         self.anim = QVariantAnimation(self)
         self.anim.setDuration(125)
@@ -111,8 +111,18 @@ class Board(QWidget):
             self.pieces[piece].render(
                 p, r.adjusted(s * 0.06, s * 0.06, -s * 0.06, -s * 0.06)
             )
-        p.setBrush(QColor(18, 59, 50, 110))
         p.setPen(Qt.NoPen)
+        if self.ghost:
+            sq, piece = self.ghost
+            r = self.rect_for(sq)
+            p.setBrush(QColor(20, 184, 166, 90))
+            p.drawRoundedRect(r.adjusted(3, 3, -3, -3), s * 0.12, s * 0.12)
+            p.setOpacity(0.6)
+            self.pieces[piece].render(
+                p, r.adjusted(s * 0.1, s * 0.1, -s * 0.1, -s * 0.1)
+            )
+            p.setOpacity(1)
+        p.setBrush(QColor(18, 59, 50, 110))
         for sq in targets:
             p.drawEllipse(self.rect_for(sq).center(), s * 0.15, s * 0.15)
         if self.drag:

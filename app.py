@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 
 import chess
-from PySide6.QtCore import Qt, QEvent
+from PySide6.QtCore import Qt, QEvent, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QPushButton,
@@ -70,6 +70,9 @@ class Reviewer(QWidget):
             QStyle.SH_Widget_Animate
         )
         self.bottom = r.side
+        self.route = []
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.advance)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         name = chess.COLOR_NAMES[r.side].title()
@@ -281,17 +284,53 @@ class Reviewer(QWidget):
         self.summary.setText("\n".join(lines))
 
     def step(self, d, jump=False, repeat=False):
+        self.settle()
         n = self.r.jump(d) if jump else self.r.cursor + d
-        if n is not None:
-            self.seek(n, not jump and not repeat)
+        if n is None:
+            return
+        if jump and self.animate and abs(n - self.r.cursor) > 1:
+            self.travel(n)
+        else:
+            self.seek(n, not repeat)
+
+    def travel(self, n):
+        """Replay every ply up to a turning point so each move is visible."""
+        c = self.r.cursor
+        d = 1 if n > c else -1
+        self.before = False
+        self.route = list(range(c + d, n + d, d))
+        pace = max(90, min(280, 2400 // len(self.route)))
+        self.board.anim.setDuration(int(pace * 0.8))
+        self.timer.start(pace)
+        self.advance()
+
+    def advance(self):
+        if self.route:
+            self.seek(self.route.pop(0), True, True)
+        if not self.route:
+            self.stop_route()
+
+    def stop_route(self):
+        self.route = []
+        self.timer.stop()
+
+    def settle(self):
+        """Finish a turning-point replay at once when new input arrives."""
+        if self.route:
+            target = self.route[-1]
+            self.stop_route()
+            self.seek(target)
 
     def prioritize(self):
         r = self.r
         rt = self.window.runtime
         rt.submit(rt.focus(self.token, r.cursor, r.revision, r.branch))
 
-    def seek(self, n, animate=False):
+    def seek(self, n, animate=False, route=False):
         r = self.r
+        if not route:
+            self.stop_route()
+            self.board.anim.setDuration(125)
         if not 0 <= n < len(r.positions):
             return
         motion = (
@@ -303,16 +342,19 @@ class Reviewer(QWidget):
         )
         self.before = False
         r.seek(n)
-        self.prioritize()
+        if not self.route:
+            self.prioritize()
         self.render(motion)
 
     def toggle(self):
+        self.settle()
         if not self.r.cursor or self.r.branch is not None:
             return
         self.before = not self.before
         self.render()
 
     def play(self, move):
+        self.stop_route()
         if self.r.branch is None:
             self.origin = self.r.cursor - int(self.before)
         self.r.vary(self.board.board, [move])
@@ -321,6 +363,7 @@ class Reviewer(QWidget):
         self.render()
 
     def explore(self):
+        self.stop_route()
         self.origin, moves = self.line_data
         self.r.vary(self.r.positions[self.origin], moves)
         self.before = False
@@ -335,10 +378,15 @@ class Reviewer(QWidget):
         alt = n > 0 and best and best.pv and best.pv[0] != r.positions[n].peek()
         b = r.branch if branch else r.positions[n - int(self.before)]
         score = r.branch_score if branch else best if self.before else r.scores.get(n)
-        self.board.played = r.positions[n].peek() if self.before and alt else None
-        self.board.show_position(
-            b, self.bottom, best.pv[0] if self.before and alt else None, score, animate
-        )
+        hint = best.pv[0] if alt and not branch and not self.route else None
+        self.board.played = r.positions[n].peek() if self.before and hint else None
+        self.board.ghost = None
+        if hint:
+            piece = r.positions[n - 1].piece_at(hint.from_square)
+            if hint.promotion:
+                piece = chess.Piece(hint.promotion, piece.color)
+            self.board.ghost = (hint.to_square, piece)
+        self.board.show_position(b, self.bottom, hint, score, animate)
         times = (
             r.clocks[n - int(self.before)] if not branch else {True: None, False: None}
         )
@@ -375,9 +423,9 @@ class Reviewer(QWidget):
                 self.bestLabel.setText(f"━  Best  {san}")
                 self.playedLabel.setText(f"━  Played  {move}")
                 if alt:
-                    message += f" Stockfish preferred {san}."
+                    message += f" Stockfish preferred {san}, shown by the teal arrow and faded piece."
                     if not self.before:
-                        message += " Press B to compare."
+                        message += " Press B to see it from the position before the move."
                 else:
                     message = f"{who} played {move}, Stockfish’s first choice."
         self.takeaway.setText(message)
@@ -443,6 +491,7 @@ class Window(QStackedWidget):
         self.runtime.submit(self.runtime.replace(self.token, r.positions))
 
     def back(self):
+        self.review.stop_route()
         self.token += 1
         self.runtime.submit(self.runtime.replace(self.token))
         self.setCurrentWidget(self.library)

@@ -50,8 +50,20 @@ def check(app, window):
             and view.chart.index_at(view.chart.width() - 9) == 7
         )
         view.chart.selected.emit(0)
+        target = r.jump(1)
+        view.step(1, jump=True)
+        seen = {r.cursor}
+        while view.route:
+            app.processEvents()
+            seen.add(r.cursor)
+            time.sleep(0.005)
+        assert r.cursor == target
+        assert not view.animate or seen == set(range(1, target + 1))
         view.swing.click()
         assert r.cursor == 6
+        best = r.pair(6)[0].pv[0]
+        assert best != r.positions[6].peek()
+        assert view.board.arrow == best and view.board.ghost[0] == best.to_square
         press(Qt.Key_B)
         assert view.board.played == r.positions[6].peek()
         assert view.board.board is r.positions[5]
