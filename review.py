@@ -44,7 +44,15 @@ class Review:
         b = game.board()
         self.positions = [b.copy()]
         self.moves = ["Start"]
-        for move in game.mainline_moves():
+        self.control = game.headers.get("TimeControl", "")
+        base, _, increment = self.control.partition("+")
+        initial = int(base) if base.isdecimal() and len(base) < 8 else None
+        if initial is not None:
+            self.control = f"{initial / 60:g}+{increment or '0'}"
+        self.clocks = [{True: initial, False: initial}]
+        for node in game.mainline():
+            move = node.move
+            self.clocks.append({**self.clocks[-1], b.turn: node.clock()})
             if b.is_game_over() or not b.is_legal(move):
                 raise ValueError("Illegal move after game end.")
             self.moves.append(

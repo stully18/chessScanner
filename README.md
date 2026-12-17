@@ -4,13 +4,16 @@ A desktop game reviewer for standard chess. The [installer](https://github.com/s
 
 ## Review a game
 
+![Desktop game reviewer with Stockfish evaluations and move grades](docs/reviewer.png)
+
+
 Run chessScanner from the Start menu. The app requests public archives for `stully18` on startup. Type a different username and press Enter to switch. Refresh checks for newer games. Dates use your local timezone. Filters cover loaded months, and entering a full date also requests relevant UTC months. Select an archive month or load older games to expand coverage. Monthly PGN saves the selected month through a file dialog.
 
 Double-click a game or select it and press Enter. Offline, use **Import PGN** with a UTF-8 file. Choose a game and, when prompted, your color. Standard starting positions and custom FENs are supported. The selected player stays at the bottom.
 
 - Left and Right step through half-moves. Ctrl+Left and Ctrl+Right jump between significant moves by either player. Select a move to go directly to it.
-- Scores are White-positive. The white bar segment shows White's expected score, including half the draw probability. Diamond outlines mark provisional turning points. Filled diamonds mark deeper checks.
-- **Before move** shows the competing move on the position where it was legal. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
+- Scores are White-positive. The white bar segment shows White's expected score, including half the draw probability. Click the momentum chart to seek to a position. The vertical line tracks the displayed position. The graph caps the range at ±6 pawns and keeps the exact evaluation above it. The move list identifies provisional and verified turning points. The largest verified swing jumps straight to the move.
+- **Before move** (B) compares the played move in red with the engine choice in teal when they differ. F flips the board without changing the selected player. Home and End go to the first and last positions. Player clocks use recorded PGN times when available. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
 - **Export PGN** saves the original game, including existing PGN variations. New analysis and branches are session-only. Closing clears the library and reviews. There is no login, telemetry or remote analysis.
 
 ## Troubleshooting

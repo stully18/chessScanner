@@ -75,6 +75,16 @@ class ArchiveTests(unittest.IsolatedAsyncioTestCase):
 
 
 class Rules(unittest.TestCase):
+    def test_clocks(self):
+        game = parse(
+            '[TimeControl "600+5"]\n\n1. e4 {[%clk 0:09:55]} e5 {[%clk 0:09:58]} 2. Nf3 *'
+        )[0]
+        r = Review(game, False)
+        self.assertEqual(r.control, "10+5")
+        self.assertEqual(r.clocks[0], {True: 600, False: 600})
+        self.assertEqual(r.clocks[2], {True: 595, False: 598})
+        self.assertEqual(r.clocks[3], {True: None, False: 598})
+
     def test_replay(self):
         games = parse(
             '[Black "Stully18"]\n\n1. e4 a6 2. e5 d5 3. exd6 *\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O *'

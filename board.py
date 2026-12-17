@@ -20,6 +20,7 @@ class Board(QWidget):
         self.board = chess.Board()
         self.side = True
         self.selected = self.drag = self.arrow = self.motion = None
+        self.played = None
         self.white = self.old_white = 0.5
         self.anim = QVariantAnimation(self)
         self.anim.setDuration(125)
@@ -83,9 +84,9 @@ class Board(QWidget):
         for sq in chess.SQUARES:
             r = self.rect_for(sq)
             dark = (sq % 8 + sq // 8) % 2 == 0
-            color = "#629183" if dark else "#e5edda"
+            color = "#4E7466" if dark else "#DCE5DE"
             if last and sq in (last.from_square, last.to_square):
-                color = "#b6c45e" if dark else "#eced91"
+                color = "#A3C962" if dark else "#C5DC93"
             p.fillRect(r, QColor("#ffcb68" if self.selected == sq else color))
             p.setPen(QColor("#f6fff0" if dark else "#346155"))
             name = chess.square_name(sq)
@@ -118,15 +119,16 @@ class Board(QWidget):
             self.pieces[self.board.piece_at(self.selected)].render(
                 p, QRectF(self.drag.x() - s / 2, self.drag.y() - s / 2, s, s)
             )
-        if self.arrow:
+        for move, color in [(self.played, "#F87171"), (self.arrow, "#14B8A6")]:
+            if not move:
+                continue
             a, b = [
-                self.rect_for(i).center()
-                for i in (self.arrow.from_square, self.arrow.to_square)
+                self.rect_for(i).center() for i in (move.from_square, move.to_square)
             ]
             v = b - a
             u = v / (v.x() ** 2 + v.y() ** 2) ** 0.5 * s * 0.38
             normal = QPointF(-u.y(), u.x()) * 0.6
-            c = QColor("#1855ce")
+            c = QColor(color)
             p.setPen(QPen(c, s * 0.14))
             p.drawLine(a, b - u * 0.8)
             p.setPen(Qt.NoPen)

@@ -1,7 +1,7 @@
 [Setup]
 AppId=chessScanner
 AppName=chessScanner
-AppVersion=0.1.1
+AppVersion=0.2.0
 DefaultDirName={localappdata}\Programs\chessScanner
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible and not arm64
@@ -16,6 +16,7 @@ UninstallDisplayIcon={app}\chessScanner.exe
 WizardStyle=modern
 
 [Files]
+Source: "fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion
 Source: "dist\chessScanner\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "vendor\stockfish\*"; DestDir: "{app}\stockfish"; Flags: recursesubdirs ignoreversion
 Source: "*.py"; DestDir: "{app}\source"

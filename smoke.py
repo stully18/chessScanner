@@ -28,12 +28,32 @@ def check(app, window):
                 widget, QKeyEvent(QEvent.KeyPress, Qt.Key_Right, Qt.NoModifier)
             )
             assert r.cursor == i
-        view.seek(6)
+
+        def press(key):
+            app.sendEvent(view.list, QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier))
+
+        press(Qt.Key_F)
+        assert view.board.side and not r.side
+        press(Qt.Key_F)
+        press(Qt.Key_End)
+        assert r.cursor == 7
+        press(Qt.Key_Home)
+        assert r.cursor == 0
+        view.list.setCurrentCell(2, 1)
+        assert r.cursor == 6
         wait_for(lambda: view.progress.text() == "Review complete")
         assert len(r.scores) == 8 and r.cursor == 6
         assert r.scores[7].result == "1-0"
         assert 6 in r.verified
-        view.toggle()
+        assert (
+            view.chart.index_at(9) == 0
+            and view.chart.index_at(view.chart.width() - 9) == 7
+        )
+        view.chart.selected.emit(0)
+        view.swing.click()
+        assert r.cursor == 6
+        press(Qt.Key_B)
+        assert view.board.played == r.positions[6].peek()
         assert view.board.board is r.positions[5]
         assert view.board.arrow in view.board.board.legal_moves
         view.play(view.board.arrow)

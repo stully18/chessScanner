@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from archive import day_months, outcome, player_key
+from studio import header
 from review import Review, parse, side_for
 
 
@@ -120,7 +121,12 @@ class Library(QWidget):
         self.player = ""
         self.loaded = {}
         self.months = []
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.account = header(outer, "●  stully18")
+        layout = QVBoxLayout()
+        layout.setContentsMargins(18, 10, 18, 16)
+        outer.addLayout(layout, 1)
         top = QHBoxLayout()
         layout.addLayout(top)
         self.name = QLineEdit("stully18")
@@ -131,7 +137,9 @@ class Library(QWidget):
         top.addWidget(self.heading, 1)
         top.addWidget(self.name)
         top.addWidget(button("Refresh", self.refresh))
-        top.addWidget(button("Import PGN", self.import_file))
+        import_button = button("Import PGN", self.import_file)
+        import_button.setObjectName("primary")
+        top.addWidget(import_button)
         bar = QHBoxLayout()
         layout.addLayout(bar)
         self.day = QLineEdit()
@@ -218,6 +226,7 @@ class Library(QWidget):
             self.day.clear()
             self.filter()
         self.player = name
+        self.account.setText("●  " + name)
         self.heading.setText(f"{name}   /   Recent games")
         self.load([], True)
 
@@ -341,7 +350,7 @@ class Library(QWidget):
                     side = record.get(color.lower(), {})
                     if side.get("rating") is not None:
                         games[0].headers[color + "Elo"] = str(side["rating"])
-            emit("picker", games)
+            emit("picker", (games, record))
 
         self.run("Reading games…", read)
 
@@ -361,7 +370,7 @@ class Library(QWidget):
             self.filter()
         elif kind == "picker":
             self.status.setText("Ready")
-            games = value
+            games, record = value
             game = games[0]
             if len(games) > 1:
                 names = [
@@ -384,7 +393,12 @@ class Library(QWidget):
                 side = choice == "White"
 
             async def prepare(emit):
-                emit("review", await asyncio.to_thread(Review, game, side))
+                review = await asyncio.to_thread(Review, game, side)
+                if record and record.get("time_class"):
+                    review.control = (
+                        record["time_class"].title() + "  " + review.control
+                    )
+                emit("review", review)
 
             self.run("Preparing replay…", prepare)
         elif kind == "review":

@@ -7,11 +7,10 @@ import chess
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
+    QPushButton,
     QFileDialog,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QScrollArea,
     QStackedWidget,
     QStyle,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from board import Board
+from studio import Player, Moves, Momentum, header, card, row, text, theme, badge
 from library import Library, button
 from review import TURNS
 from runtime import Runtime
@@ -69,39 +69,64 @@ class Reviewer(QWidget):
         self.animate = system_flag(0x1042) != 0 and self.style().styleHint(
             QStyle.SH_Widget_Animate
         )
+        self.bottom = r.side
         layout = QVBoxLayout(self)
-        head = QHBoxLayout()
-        layout.addLayout(head)
-        head.addWidget(button("‹  Library", window.back))
+        layout.setContentsMargins(0, 0, 0, 0)
+        name = chess.COLOR_NAMES[r.side].title()
+        h = r.game.headers
+        header(layout, f"●  {h[name]}   {h.get(name + 'Elo', '—')}", window.back)
+        workspace = QVBoxLayout()
+        workspace.setContentsMargins(16, 6, 16, 14)
+        workspace.setSpacing(12)
+        layout.addLayout(workspace, 1)
         self.progress = label("Starting local analysis…")
-        head.addWidget(self.progress, 1)
-        head.addWidget(button("Export PGN", self.export))
+        self.progress.setObjectName("progress")
+        export = button("↓   Export PGN", self.export)
+        export.setObjectName("export")
+        title = text(f"{h['White']} vs. {h['Black']}")
+        title.setMinimumWidth(130)
+        title.setToolTip(title.text())
+        title.setObjectName("title")
+        control = text(r.control, "clock")
+        control.setVisible(bool(r.control))
+        row(
+            workspace,
+            button("←   Library", window.back),
+            title,
+            control,
+            self.progress,
+            None,
+            export,
+        )
         body = QHBoxLayout()
-        layout.addLayout(body, 1)
-        left = QVBoxLayout()
-        body.addLayout(left, 3)
-
-        def player(side):
-            name = chess.COLOR_NAMES[side].title()
-            return label(
-                f"{name}    {r.game.headers[name]}   ·   {r.game.headers.get(name + 'Elo', '—')}"
-            )
-
-        left.addWidget(player(not r.side))
+        body.setSpacing(16)
+        workspace.addLayout(body, 1)
+        left = card(body, 7)
+        self.top = Player()
+        self.lower = Player()
         self.board = Board()
-        left.addWidget(self.board, 1)
         self.board.moved.connect(self.play)
-        left.addWidget(player(r.side))
-        nav = QHBoxLayout()
-        left.addLayout(nav)
+        left.addWidget(self.top)
+        left.addWidget(self.board, 1)
+        left.addWidget(self.lower)
+
         self.nav = []
-        for text, d, jump in [
+        self.first = button("|‹", lambda: self.seek(0))
+        self.last = button("›|", lambda: self.seek(len(r.moves) - 1))
+        for w, title in [
+            (self.first, "First position (Home)"),
+            (self.last, "Last position (End)"),
+        ]:
+            w.setAccessibleName(title)
+            w.setToolTip(title)
+            w.setObjectName("nav")
+        for symbol, d, jump in [
             ("«", -1, True),
             ("‹", -1, False),
             ("›", 1, False),
             ("»", 1, True),
         ]:
-            w = button(text, lambda d=d, jump=jump: self.step(d, jump))
+            w = button(symbol, lambda d=d, jump=jump: self.step(d, jump))
             title = ("Next" if d > 0 else "Previous") + (
                 " turning point" if jump else " move"
             )
@@ -112,45 +137,76 @@ class Reviewer(QWidget):
                 + ("Ctrl+" if jump else "")
                 + ("Right" if d > 0 else "Left")
             )
-            w.setObjectName("nav")
+            w.setObjectName("next" if d == 1 and not jump else "nav")
             self.nav.append(w)
-            nav.addWidget(w)
+        self.overlay = button("Before move   B", self.toggle)
+        self.overlay.setCheckable(True)
+        flip = button("⇅   F", self.flip)
+        flip.setAccessibleName("Flip board")
+        flip.setToolTip("Flip board (F)")
+        row(left, self.first, *self.nav, self.last, None, self.overlay, flip)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setMinimumWidth(395)
         panel = QWidget()
+        panel.setObjectName("panel")
         scroll.setWidget(panel)
-        body.addWidget(scroll, 2)
+        body.addWidget(scroll, 5)
         right = QVBoxLayout(panel)
-        self.score = label()
-        self.score.setObjectName("title")
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(12)
+        momentum = card(right)
+        self.score = text("", "score")
+        self.score.setToolTip("Positive favors White, negative favors Black")
+        row(momentum, text("Match momentum", "heading"), None, self.score)
+        self.chart = Momentum(r)
+        self.chart.selected.connect(self.seek)
+        momentum.addWidget(self.chart)
+        row(
+            momentum,
+            text("Click the chart to jump to a move", "muted"),
+            None,
+            text("●  Blunder", "played"),
+            text("●  Best", "best"),
+        )
+        coach = card(right)
+        self.san = text("", "move")
+        self.grade = text()
+        self.delta = text("", "muted")
+        row(coach, self.san, self.grade, None, self.delta)
         self.takeaway = label()
-        self.overlay = button("Before move", self.toggle)
-        self.back_line = button("Return to game", lambda: self.seek(self.r.cursor))
-        self.details = QCheckBox("Engine details")
+        coach.addWidget(self.takeaway)
+        self.details = QPushButton("Engine details")
+        self.details.setCheckable(True)
+        self.details.setObjectName("details")
         self.details.toggled.connect(lambda: self.render())
+        self.bestLabel = text("", "best")
+        self.playedLabel = text("", "played")
+        row(coach, self.bestLabel, self.playedLabel, None, self.details)
         self.info = label()
+        self.info.setObjectName("info")
         self.line = button("Explore engine line", self.explore)
-        self.list = QListWidget()
-        self.list.setMinimumHeight(150)
-        self.list.setAccessibleName("Game moves")
-        self.list.addItems(r.moves)
-        self.list.currentRowChanged.connect(self.seek)
+        self.back_line = button("Return to game", lambda: self.seek(r.cursor))
+        for w in [self.info, self.line, self.back_line]:
+            coach.addWidget(w)
+        moves = card(right, 1)
+        self.count = text("", "muted")
+        row(moves, text("Move list", "heading"), None, self.count)
+        self.list = Moves(r)
+        self.list.selected.connect(self.seek)
+        moves.addWidget(self.list, 1)
         self.summary = label()
+        self.summary.setObjectName("summary")
+        moves.addWidget(self.summary)
+        self.swing = button("", lambda: self.seek(self.swing_ply))
+        moves.addWidget(self.swing)
         self.settings = ""
-        for w in (
-            self.score,
-            self.takeaway,
-            self.overlay,
-            self.back_line,
-            self.details,
-            self.info,
-            self.line,
-            self.list,
-            self.summary,
-        ):
-            right.addWidget(w, int(w == self.list))
         self.render()
         self.totals()
+
+    def flip(self):
+        self.bottom = not self.bottom
+        self.render()
 
     def export(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -168,7 +224,11 @@ class Reviewer(QWidget):
         if kind == "settings":
             self.settings = data
         if kind == "status":
-            self.progress.setText(data)
+            if data == "Review complete":
+                badge(self.progress, "Review complete", "#34D399")
+            else:
+                self.progress.setStyleSheet("")
+                self.progress.setText(data)
         if kind == "score":
             n, s = data
             r.scores[n] = s
@@ -188,34 +248,35 @@ class Reviewer(QWidget):
         for n in changed:
             r.update(n)
             if n in r.labels:
-                tag = r.labels[n]
-                marker = ("◆ " if n in r.verified else "◇ ") if tag in TURNS else ""
-                self.list.item(n).setText(f"{r.moves[n]}     {marker}{tag}")
+                self.list.mark(n, r)
         if changed:
             self.totals()
         self.render()
 
     def totals(self):
         r = self.r
-        lines = [f"Result   {r.result}    ·    ◇ provisional   ◆ verified"]
+        lines = []
         for color in chess.COLORS:
             counts = Counter(
                 v for i, v in r.labels.items() if r.positions[i - 1].turn == color
             )
-            lines.append(
-                chess.COLOR_NAMES[color].title()
-                + "   "
-                + ", ".join(f"{v} {k}" for k, v in counts.items())
-            )
+            if counts:
+                lines.append(
+                    chess.COLOR_NAMES[color].title()
+                    + "   "
+                    + " · ".join(f"{v} {k}" for k, v in counts.items())
+                )
+        self.summary.setVisible(bool(lines))
         swings = [
             (abs(a.expected(True) - b.expected(True)), i)
             for i, (a, b) in r.verified.items()
             if r.labels.get(i) in TURNS
         ]
+        self.swing.setVisible(bool(swings))
         if swings:
-            loss, i = max(swings)
-            lines.append(
-                f"Largest verified swing   {r.moves[i]} ({loss:.0%} expected score)"
+            loss, self.swing_ply = max(swings)
+            self.swing.setText(
+                f"Largest verified swing   {r.moves[self.swing_ply]}   ({loss:.0%})    →"
             )
         self.summary.setText("\n".join(lines))
 
@@ -246,6 +307,8 @@ class Reviewer(QWidget):
         self.render(motion)
 
     def toggle(self):
+        if not self.r.cursor or self.r.branch is not None:
+            return
         self.before = not self.before
         self.render()
 
@@ -272,41 +335,58 @@ class Reviewer(QWidget):
         alt = n > 0 and best and best.pv and best.pv[0] != r.positions[n].peek()
         b = r.branch if branch else r.positions[n - int(self.before)]
         score = r.branch_score if branch else best if self.before else r.scores.get(n)
+        self.board.played = r.positions[n].peek() if self.before and alt else None
         self.board.show_position(
-            b, r.side, best.pv[0] if self.before and alt else None, score, animate
+            b, self.bottom, best.pv[0] if self.before and alt else None, score, animate
         )
-        self.score.setText(
-            ("Before · " if self.before else "")
-            + (
-                "White +  /  Black −    " + score.display()
-                if score
-                else "Waiting for evaluation"
-            )
+        times = (
+            r.clocks[n - int(self.before)] if not branch else {True: None, False: None}
         )
-        self.overlay.setVisible((self.before or bool(alt)) and not branch)
-        self.overlay.setText("After move" if self.before else "Before move")
+        self.top.display(r, not self.bottom, times[not self.bottom])
+        self.lower.display(r, self.bottom, times[self.bottom])
+        self.score.setText(score.display() if score else "—")
+        self.chart.focus_ply = n - int(self.before)
+        self.chart.update()
+        self.first.setEnabled(n > 0 or branch)
+        self.last.setEnabled(n < len(r.moves) - 1 or branch)
+        self.overlay.setEnabled(n > 0 and not branch)
+        self.overlay.setChecked(self.before)
+        self.overlay.setText("After move   B" if self.before else "Before move   B")
         self.back_line.setVisible(branch)
-        text = "Choose a move or play a variation on the board."
+        self.san.setText(
+            "Variation" if branch else r.moves[n] if n else "Starting position"
+        )
+        tag = r.labels.get(n, "") if not branch else ""
+        badge(self.grade, tag)
+        self.delta.setText(f"{best.display()} → {played.display()}" if tag else "")
+        self.bestLabel.clear()
+        self.playedLabel.clear()
+        message = "Use ← and → to replay the game, or move a piece to try a variation."
         if branch:
-            text = f"Variation from ply {self.origin} · " + r.positions[
+            message = f"From ply {self.origin} · " + r.positions[
                 self.origin
             ].variation_san(b.move_stack[self.origin :])
         elif n:
-            text = r.moves[n]
-            if best and played:
-                who = "You" if r.positions[n - 1].turn == r.side else "Opponent"
-                move = r.positions[n - 1].san(r.positions[n].peek())
-                tag = r.labels[n]
-                text = f"{tag} · {who} played {move}"
-                if tag == "Best":
-                    text += ", the engine’s first choice."
+            who = "You" if r.positions[n - 1].turn == r.side else "Your opponent"
+            move = r.moves[n].split(" ", 1)[1]
+            message = f"{who} played {move}."
+            if best and best.pv:
+                san = r.positions[n - 1].san(best.pv[0])
+                self.bestLabel.setText(f"━  Best  {san}")
+                self.playedLabel.setText(f"━  Played  {move}")
+                if alt:
+                    message += f" Stockfish preferred {san}."
+                    if not self.before:
+                        message += " Press B to compare."
                 else:
-                    text += f" ({best.display()} → {played.display()})"
-                    if alt:
-                        san = r.positions[n - 1].san(best.pv[0])
-                        text += f", and Stockfish preferred {san}"
-                    text += "."
-        self.takeaway.setText(text)
+                    message = f"{who} played {move}, Stockfish’s first choice."
+        self.takeaway.setText(message)
+        status = (
+            "verified" if n in r.verified else "provisional" if tag in TURNS else ""
+        )
+        self.count.setText(
+            f"{n} / {len(r.moves) - 1} plies" + ("  ·  " + status if status else "")
+        )
         details = self.details.isChecked()
         self.info.setVisible(details)
         start = n - 1 if n and not branch else n
@@ -333,11 +413,7 @@ class Reviewer(QWidget):
             ],
         ):
             widget.setEnabled(enabled)
-        if self.list.currentRow() != n:
-            self.list.blockSignals(True)
-            self.list.setCurrentRow(n)
-            self.list.scrollToItem(self.list.item(n))
-            self.list.blockSignals(False)
+        self.list.follow(n)
 
 
 class Window(QStackedWidget):
@@ -350,7 +426,8 @@ class Window(QStackedWidget):
         self.library.opened.connect(self.open_game)
         self.addWidget(self.library)
         self.setWindowTitle("chessScanner")
-        self.resize(1140, 780)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1300, screen.width() - 30), min(900, screen.height() - 60))
         self.review = None
         QApplication.instance().installEventFilter(self)
 
@@ -380,6 +457,24 @@ class Window(QStackedWidget):
             and self.review
             and isinstance(target, QWidget)
             and target.window() is self
+            and event.modifiers() == Qt.NoModifier
+        ):
+            view = self.review
+            shortcuts = {
+                Qt.Key_B: view.toggle,
+                Qt.Key_F: view.flip,
+                Qt.Key_Home: lambda: view.seek(0),
+                Qt.Key_End: lambda: view.seek(len(view.r.moves) - 1),
+            }
+            if event.key() in shortcuts:
+                if not event.isAutoRepeat():
+                    shortcuts[event.key()]()
+                return True
+        if (
+            event.type() == QEvent.KeyPress
+            and self.review
+            and isinstance(target, QWidget)
+            and target.window() is self
             and event.key() in (Qt.Key_Left, Qt.Key_Right)
             and event.modifiers() in (Qt.NoModifier, Qt.ControlModifier)
         ):
@@ -397,23 +492,10 @@ class Window(QStackedWidget):
         super().closeEvent(event)
 
 
-STYLE = """
-QWidget {background:#141d26; color:#e5ebef; font: 10pt 'Segoe UI';}
-QLabel#title {font-size:16pt; font-weight:600; color:#72dfbd}
-QPushButton,QLineEdit,QComboBox,QHeaderView::section {background:#253440; padding:8px; border:1px solid #354853; border-radius:5px}
-QPushButton:hover {background:#34534f}
-QPushButton:disabled {color:#718490}
-QPushButton#nav {font-size:19pt; padding:2px}
-QAbstractItemView {alternate-background-color:#1a2631; selection-background-color:#245e56; selection-color:white; border:0}
-QListWidget::item {padding:5px}
-QPushButton:focus,QComboBox:focus,QLineEdit:focus,QAbstractItemView:focus {border:1px solid #72dfbd}
-"""
-
-
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     if not high_contrast():
-        app.setStyleSheet(STYLE)
+        app.setStyleSheet(theme())
     window = Window()
     window.show()
     if "--smoke-test" in sys.argv:
