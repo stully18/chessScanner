@@ -1,1 +1,40 @@
 # chessScanner
+
+A desktop game reviewer for standard chess. The first installer targets Windows 11 x64. This implementation uses Qt Widgets (PySide6), Python 3.12, python-chess and a local Stockfish subprocess. Qt and Python travel with the installer. The cross-platform stack allows the same UI and rules code to run in Linux development.
+
+## Review a game
+
+Run chessScanner from the Start menu. The app requests public archives for `stully18` on startup. Type a different username and press Enter to switch. Refresh checks for newer games. Dates use your local timezone. Filters cover loaded months, and entering a full date also requests relevant UTC months. Select an archive month or load older games to expand coverage. Monthly PGN saves the selected month through a file dialog.
+
+Double-click a game or select it and press Enter. Offline, use **Import PGN** with a UTF-8 file. Choose a game and, when prompted, your color. Standard starting positions and custom FENs are supported. The selected player stays at the bottom.
+
+- Left and Right step through half-moves. Ctrl+Left and Ctrl+Right jump between significant moves by either player. Select a move to go directly to it.
+- Scores are White-positive. The white bar segment shows White's expected score, including half the draw probability. Diamond outlines mark provisional turning points. Filled diamonds mark deeper checks.
+- **Before move** shows the competing move on the position where it was legal. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
+- **Export PGN** saves the original game, including existing PGN variations. New analysis and branches are session-only. Closing clears the library and reviews. There is no login, telemetry or remote analysis.
+
+## Troubleshooting
+
+403 means access was denied. Check your network or proxy. For 404 check the username. Wait for rate limits to expire before retrying. Recent games can take time to appear upstream. Failed refreshes preserve loaded results. Unsupported rulesets and missing PGNs cannot be reviewed.
+
+If analysis fails, replay and export remain available. Close and reopen the review. On Windows check that the installed engine remains present and security policies allow child processes and Job Objects. Reinstall from a trusted package if necessary. The app will never fetch a replacement engine.
+
+## Development
+
+Use Python 3.12 in a virtual environment.
+
+```sh
+python -m pip install -r requirements.txt
+python app.py
+python -m unittest discover -s tests -v
+```
+
+For source builds install Stockfish on PATH or set STOCKFISH to the executable path. Setting STOCKFISH enables integration tests. Set LONG_GAME=1 for the full second fixture. Run `python app.py --smoke-test` for offline UI and engine verification. Use QT_QPA_PLATFORM=offscreen on headless Linux. The fixtures are two public December 2026 Chess.com games with unrelated API fields removed.
+
+The first pass budgets 120 ms per position. Candidate checks and variations use 500 ms per search. The provisional inaccuracy, mistake and blunder cutoffs are 6, 15 and 30 percentage points of expected score lost. Forced mates receive separate handling. Scores vary with hardware and search time. No performance rating or Brilliant label is inferred.
+
+## Build and release
+
+In a clean Windows 11 x64 checkout, activate a fresh Python 3.12 x64 virtual environment, install Inno Setup 6.3 or newer and run `./build.ps1` in PowerShell. The build verifies the pinned Stockfish 19 archive, runs tests, freezes the app and produces `dist/chessScanner-Setup-x64.exe`. The Windows workflow also installs, launches twice offline and uninstalls on a hosted runner. Use Windows Settings → Apps → Installed apps to uninstall.
+
+This is an unsigned development build. Before redistribution complete the licensing checks in [THIRD_PARTY.md](THIRD_PARTY.md), signing and SmartScreen review. Follow [the acceptance plan](DEVELOPMENT_PLAN.md) on clean Windows 11 hardware, including peak job memory, high contrast, Narrator, reduced motion, 100–200% scaling, public archive access and playback latency on low- and high-core machines. Hosted runner tests alone cannot establish those results.

@@ -1,0 +1,29 @@
+[Setup]
+AppId=chessScanner
+AppName=chessScanner
+AppVersion=0.1.0
+DefaultDirName={localappdata}\Programs\chessScanner
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible and not arm64
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.22000
+OutputDir=dist
+OutputBaseFilename=chessScanner-Setup-x64
+Compression=lzma2
+SolidCompression=yes
+UninstallDisplayIcon={app}\chessScanner.exe
+WizardStyle=modern
+
+[Files]
+Source: "dist\chessScanner\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "vendor\stockfish\*"; DestDir: "{app}\stockfish"; Flags: recursesubdirs ignoreversion
+Source: "*.py"; DestDir: "{app}\source"
+Source: "requirements.txt"; DestDir: "{app}\source"
+Source: "installer.iss"; DestDir: "{app}\source"
+Source: "build.ps1"; DestDir: "{app}\source"
+Source: "tests\*"; DestDir: "{app}\source\tests"; Excludes: "__pycache__\*"; Flags: recursesubdirs
+Source: "*.md"; DestDir: "{app}"
+Source: "vendor\licenses\*"; DestDir: "{app}\licenses"; Flags: recursesubdirs
+
+[Icons]
+Name: "{autoprograms}\chessScanner"; Filename: "{app}\chessScanner.exe"

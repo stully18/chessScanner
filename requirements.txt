@@ -1,0 +1,4 @@
+chess==1.11.2
+PySide6-Essentials==6.10.2
+httpx==0.28.1
+pywin32==311; sys_platform == "win32"

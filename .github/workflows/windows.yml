@@ -1,0 +1,39 @@
+name: Windows installer
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Build and test
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          ./.venv/Scripts/Activate.ps1
+          ./build.ps1
+      - name: Install, run offline twice and uninstall
+        shell: pwsh
+        run: |
+          $root = "$env:LOCALAPPDATA\Programs\chessScanner"
+          function Invoke-CheckedProgram($path, $arguments) {
+            $process = Start-Process $path -ArgumentList $arguments -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
+          }
+          Invoke-CheckedProgram .\dist\chessScanner-Setup-x64.exe '/VERYSILENT /NORESTART'
+          1..2 | ForEach-Object { Invoke-CheckedProgram "$root\chessScanner.exe" '--smoke-test' }
+          Invoke-CheckedProgram "$root\unins000.exe" '/VERYSILENT /NORESTART'
+          if (Test-Path "$root\chessScanner.exe") { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chessScanner-Windows-x64
+          path: dist/chessScanner-Setup-x64.exe
+          if-no-files-found: error
