@@ -1,12 +1,13 @@
 [Setup]
 AppId=chessScanner
 AppName=chessScanner
-AppVersion=0.1.0
+AppVersion=0.1.1
 DefaultDirName={localappdata}\Programs\chessScanner
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible and not arm64
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.22000
+; Qt 6.10 requires Windows 10 version 1809 or later.
+MinVersion=10.0.17763
 OutputDir=dist
 OutputBaseFilename=chessScanner-Setup-x64
 Compression=lzma2

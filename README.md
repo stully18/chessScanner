@@ -1,6 +1,6 @@
 # chessScanner
 
-A desktop game reviewer for standard chess. The first installer targets Windows 11 x64. This implementation uses Qt Widgets (PySide6), Python 3.12, python-chess and a local Stockfish subprocess. Qt and Python travel with the installer. The cross-platform stack allows the same UI and rules code to run in Linux development.
+A desktop game reviewer for standard chess. The [installer](https://github.com/stully18/chessScanner/releases/latest/download/chessScanner-Setup-x64.exe) targets 64-bit Windows 10 (version 1809, build 17763 or newer) and Windows 11 on Intel or AMD processors. Run `winver` to check your Windows build. This implementation uses Qt Widgets (PySide6), Python 3.12, python-chess and a local Stockfish subprocess. Qt and Python travel with the installer. The cross-platform stack allows the same UI and rules code to run in Linux development.
 
 ## Review a game
 
@@ -35,6 +35,6 @@ The first pass budgets 120 ms per position. Candidate checks and variations use 
 
 ## Build and release
 
-In a clean Windows 11 x64 checkout, activate a fresh Python 3.12 x64 virtual environment, install Inno Setup 6.3 or newer and run `./build.ps1` in PowerShell. The build verifies the pinned Stockfish 19 archive, runs tests, freezes the app and produces `dist/chessScanner-Setup-x64.exe`. The Windows workflow also installs, launches twice offline and uninstalls on a hosted runner. Use Windows Settings → Apps → Installed apps to uninstall.
+In a clean Windows 11 x64 checkout, activate a fresh Python 3.12 x64 virtual environment, install Inno Setup 6.3 or newer and run `./build.ps1` in PowerShell. The build verifies the pinned Stockfish 19 archive, runs tests, freezes the app and produces `dist/chessScanner-Setup-x64.exe`. The Windows workflow also installs, launches twice offline and uninstalls on Windows Server 2022 and 2025 runners. Use Windows Settings → Apps → Installed apps to uninstall.
 
-This is an unsigned development build. Before redistribution complete the licensing checks in [THIRD_PARTY.md](THIRD_PARTY.md), signing and SmartScreen review. Follow [the acceptance plan](DEVELOPMENT_PLAN.md) on clean Windows 11 hardware, including peak job memory, high contrast, Narrator, reduced motion, 100–200% scaling, public archive access and playback latency on low- and high-core machines. Hosted runner tests alone cannot establish those results.
+This is an unsigned development build. Before redistribution complete the licensing checks in [THIRD_PARTY.md](THIRD_PARTY.md), signing and SmartScreen review. Follow [the acceptance plan](DEVELOPMENT_PLAN.md) on clean Windows 10 and Windows 11 hardware, including peak job memory, high contrast, Narrator, reduced motion, 100–200% scaling, public archive access and playback latency on low- and high-core machines. Hosted runner tests alone cannot establish those results.
