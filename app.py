@@ -487,6 +487,7 @@ class Window(QStackedWidget):
         return super().eventFilter(target, event)
 
     def closeEvent(self, event):
+        self.library.updates.cancel()
         self.library.cancel()
         self.runtime.shutdown()
         super().closeEvent(event)
@@ -503,5 +504,9 @@ if __name__ == "__main__":
 
         check(app, window)
         sys.exit(0)
+    if getattr(sys, "frozen", False):
+        window.library.updates.start()
+    else:
+        window.library.updates.hide()
     window.library.refresh()
     sys.exit(app.exec())

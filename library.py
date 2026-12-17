@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from archive import day_months, outcome, player_key
 from studio import header
+from updates import UpdateButton
 from review import Review, parse, side_for
 
 
@@ -123,7 +124,8 @@ class Library(QWidget):
         self.months = []
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        self.account = header(outer, "●  stully18")
+        self.updates = UpdateButton(runtime)
+        self.account = header(outer, "●  stully18", updates=self.updates)
         layout = QVBoxLayout()
         layout.setContentsMargins(18, 10, 18, 16)
         outer.addLayout(layout, 1)

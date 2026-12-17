@@ -1,7 +1,7 @@
 [Setup]
 AppId=chessScanner
 AppName=chessScanner
-AppVersion=0.2.0
+AppVersion=0.2.1
 DefaultDirName={localappdata}\Programs\chessScanner
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible and not arm64
@@ -29,3 +29,12 @@ Source: "vendor\licenses\*"; DestDir: "{app}\licenses"; Flags: recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\chessScanner"; Filename: "{app}\chessScanner.exe"
+
+[Run]
+Filename: "{app}\chessScanner.exe"; Flags: nowait; Check: RestartRequested
+
+[Code]
+function RestartRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RESTARTAPP|0}') = '1';
+end;

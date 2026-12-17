@@ -82,7 +82,7 @@ def card(parent, stretch=0):
     return box
 
 
-def header(layout, player, back=None):
+def header(layout, player, back=None, updates=None):
     frame = QFrame()
     frame.setObjectName("shell")
     layout.addWidget(frame)
@@ -106,6 +106,8 @@ def header(layout, player, back=None):
                 tab.setToolTip("Open a game in the library to review it")
         box.addWidget(tab)
     box.addStretch()
+    if updates:
+        box.addWidget(updates)
     account = text(player, "account")
     box.addWidget(account)
     return account

@@ -50,6 +50,13 @@ jobs:
           1..2 | ForEach-Object { Invoke-CheckedProgram "$root\chessScanner.exe" '--smoke-test' }
           Invoke-CheckedProgram "$root\unins000.exe" '/VERYSILENT /NORESTART'
           if (Test-Path "$root\chessScanner.exe") { throw 'Uninstall failed' }
+          Invoke-WebRequest 'https://github.com/stully18/chessScanner/releases/download/v0.1.1/chessScanner-Setup-x64.exe' -OutFile previous.exe
+          if ((Get-FileHash previous.exe).Hash -ne 'e6c436c97d3c95a6c6a356fa227295582153a9046d8f822c897039bbddb749aa') { throw 'Incorrect baseline installer' }
+          Invoke-CheckedProgram .\previous.exe '/VERYSILENT /NORESTART'
+          Invoke-CheckedProgram .\dist\chessScanner-Setup-x64.exe '/SP- /SILENT /NORESTART'
+          if (!(Test-Path "$root\source\updates.py")) { throw 'Upgrade failed' }
+          Invoke-CheckedProgram "$root\chessScanner.exe" '--smoke-test'
+          Invoke-CheckedProgram "$root\unins000.exe" '/VERYSILENT /NORESTART'
 
   stage-release:
     if: startsWith(github.ref, 'refs/tags/v')
