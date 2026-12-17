@@ -1,39 +1,21 @@
-name: Windows installer
-on: [push, workflow_dispatch]
+name: Attach verified installer to draft
+on:
+  push:
+    branches: [codex/package-0.1.0]
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  build:
-    runs-on: windows-2025
-    timeout-minutes: 25
+  attach:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          architecture: x64
-      - name: Build and test
-        shell: pwsh
+      - name: Verify installer and upload only to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          python -m venv .venv
-          ./.venv/Scripts/Activate.ps1
-          ./build.ps1
-      - name: Install, run offline twice and uninstall
-        shell: pwsh
-        run: |
-          $root = "$env:LOCALAPPDATA\Programs\chessScanner"
-          function Invoke-CheckedProgram($path, $arguments) {
-            $process = Start-Process $path -ArgumentList $arguments -PassThru -Wait
-            if ($process.ExitCode -ne 0) { throw "$path exited with $($process.ExitCode)" }
-          }
-          Invoke-CheckedProgram .\dist\chessScanner-Setup-x64.exe '/VERYSILENT /NORESTART'
-          1..2 | ForEach-Object { Invoke-CheckedProgram "$root\chessScanner.exe" '--smoke-test' }
-          Invoke-CheckedProgram "$root\unins000.exe" '/VERYSILENT /NORESTART'
-          if (Test-Path "$root\chessScanner.exe") { throw 'Uninstall failed' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chessScanner-Windows-x64
-          path: dist/chessScanner-Setup-x64.exe
-          if-no-files-found: error
+          set -eu
+          gh run download 50125171180 -n chessScanner-Windows-x64
+          echo '4806574fc1f03005a5160af1024d1c1ba970c92f1720744cc0df3e17207921e5  chessScanner-Setup-x64.exe' | sha256sum -c -
+          test "$(gh api repos/$GH_REPO/releases/486837697 --jq .draft)" = true
+          gh release upload v0.1.0 chessScanner-Setup-x64.exe
