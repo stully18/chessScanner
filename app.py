@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 
 import chess
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QEvent
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -258,8 +258,8 @@ class Reviewer(QWidget):
         self.render()
 
     def explore(self):
-        self.origin, self.rline = self.line_data
-        self.r.vary(self.r.positions[self.origin], self.rline)
+        self.origin, moves = self.line_data
+        self.r.vary(self.r.positions[self.origin], moves)
         self.before = False
         self.prioritize()
         self.render()
@@ -270,12 +270,10 @@ class Reviewer(QWidget):
         branch = r.branch is not None
         best, played = r.pair(n)
         alt = n > 0 and best and best.pv and best.pv[0] != r.positions[n].peek()
-        if not alt:
-            self.before = False
         b = r.branch if branch else r.positions[n - int(self.before)]
         score = r.branch_score if branch else best if self.before else r.scores.get(n)
         self.board.show_position(
-            b, r.side, best.pv[0] if self.before else None, score, animate
+            b, r.side, best.pv[0] if self.before and alt else None, score, animate
         )
         self.score.setText(
             ("Before · " if self.before else "")
@@ -285,7 +283,7 @@ class Reviewer(QWidget):
                 else "Waiting for evaluation"
             )
         )
-        self.overlay.setVisible(bool(alt) and not branch)
+        self.overlay.setVisible((self.before or bool(alt)) and not branch)
         self.overlay.setText("After move" if self.before else "Before move")
         self.back_line.setVisible(branch)
         text = "Choose a move or play a variation on the board."
@@ -354,6 +352,7 @@ class Window(QStackedWidget):
         self.setWindowTitle("chessScanner")
         self.resize(1140, 780)
         self.review = None
+        QApplication.instance().installEventFilter(self)
 
     def dispatch(self, token, kind, value):
         if token == self.token and self.review:
@@ -375,15 +374,22 @@ class Window(QStackedWidget):
         self.review = None
         self.library.table.setFocus()
 
-    def keyPressEvent(self, event):
-        if self.review and event.key() in (Qt.Key_Left, Qt.Key_Right):
+    def eventFilter(self, target, event):
+        if (
+            event.type() == QEvent.KeyPress
+            and self.review
+            and isinstance(target, QWidget)
+            and target.window() is self
+            and event.key() in (Qt.Key_Left, Qt.Key_Right)
+            and event.modifiers() in (Qt.NoModifier, Qt.ControlModifier)
+        ):
             self.review.step(
                 1 if event.key() == Qt.Key_Right else -1,
                 bool(event.modifiers() & Qt.ControlModifier),
                 event.isAutoRepeat(),
             )
-        else:
-            super().keyPressEvent(event)
+            return True
+        return super().eventFilter(target, event)
 
     def closeEvent(self, event):
         self.library.cancel()

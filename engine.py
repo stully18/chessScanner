@@ -23,7 +23,7 @@ def memory_job(pid):
     import win32con
     import win32job
 
-    job = win32job.CreateJobObject(None, None)
+    job = win32job.CreateJobObject(None, f"chessScanner-{pid}")
     kind = win32job.JobObjectExtendedLimitInformation
     info = win32job.QueryInformationJobObject(job, kind)
     info["BasicLimitInformation"]["LimitFlags"] = (

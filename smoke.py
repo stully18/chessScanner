@@ -2,6 +2,8 @@
 
 import time
 import chess
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
 from review import parse, Review
 
 
@@ -21,6 +23,11 @@ def check(app, window):
         window.open_game(r)
         view = window.review
         assert r.cursor == 0 and not view.board.side
+        for i, widget in enumerate([view.list, view.details, view.nav[2]], 1):
+            app.sendEvent(
+                widget, QKeyEvent(QEvent.KeyPress, Qt.Key_Right, Qt.NoModifier)
+            )
+            assert r.cursor == i
         view.seek(6)
         wait_for(lambda: view.progress.text() == "Review complete")
         assert len(r.scores) == 8 and r.cursor == 6

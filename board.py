@@ -20,7 +20,7 @@ class Board(QWidget):
         self.board = chess.Board()
         self.side = True
         self.selected = self.drag = self.arrow = self.motion = None
-        self.white = 0.5
+        self.white = self.old_white = 0.5
         self.anim = QVariantAnimation(self)
         self.anim.setDuration(125)
         self.anim.setStartValue(0.0)
@@ -30,6 +30,7 @@ class Board(QWidget):
 
     def show_position(self, b, side, arrow, score, animate=False):
         if b is not self.board:
+            self.old_white = self.white
             self.anim.stop()
             self.selected = self.drag = self.motion = None
             if animate:
@@ -62,7 +63,13 @@ class Board(QWidget):
         p = QPainter(self)
         s, x, y = self.geometry_values()
         p.fillRect(QRectF(x - 23, y, 14, 8 * s), QColor("#202830"))
-        h = 8 * s * self.white
+        fraction = self.white
+        if self.anim.state() == QVariantAnimation.Running:
+            fraction = (
+                self.old_white
+                + (self.white - self.old_white) * self.anim.currentValue()
+            )
+        h = 8 * s * fraction
         p.fillRect(
             QRectF(x - 23, y + 8 * s - h if self.side else y, 14, h), QColor("#fafafa")
         )
