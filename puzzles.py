@@ -1,8 +1,9 @@
 import asyncio
+import time
 
 import chess
 import httpx
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Signal, QVariantAnimation
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from board import Board
@@ -16,29 +17,50 @@ class Puzzles(QWidget):
         super().__init__()
         self.runtime = runtime
         self.pending = None
-        self.cooldown = 0
         self.solution = ()
         self.index = 0
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
         layout.addLayout(controls)
-        controls.addWidget(button("Games", back))
-        self.daily_button = button("Daily puzzle", lambda: self.load(True))
+        controls.addWidget(button("← Games", back))
+        heading = QLabel("Training Puzzles")
+        heading.setObjectName("title")
+        controls.addWidget(heading)
+        controls.addStretch()
+        self.daily_button = button("Play daily puzzle", lambda: self.load(True))
         controls.addWidget(self.daily_button)
+        controls = QHBoxLayout()
+        layout.addLayout(controls)
         self.difficulty = QComboBox()
         self.difficulty.addItems(["Easiest", "Easier", "Normal", "Harder", "Hardest"])
         self.difficulty.setCurrentText("Normal")
         self.difficulty.setAccessibleName("Random puzzle difficulty")
-        controls.addWidget(QLabel("Random difficulty"))
+        self.difficulty.setMinimumContentsLength(10)
+        self.difficulty.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        controls.addWidget(QLabel("Random puzzle difficulty"))
         controls.addWidget(self.difficulty)
-        self.random_button = button("Random puzzle", lambda: self.load(False))
-        controls.addWidget(self.random_button)
         controls.addStretch()
-        self.status = QLabel("Choose a daily or random puzzle.")
+        self.random_button = button("Play random puzzle", lambda: self.load(False))
+        self.random_button.setObjectName("primary")
+        controls.addWidget(self.random_button)
+        self.turn = QLabel("Find the best move")
+        self.turn.setObjectName("title")
+        layout.addWidget(self.turn)
+        self.status = QLabel("Play today’s puzzle or choose a difficulty for a random one.")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.flash = QVariantAnimation(self)
+        self.flash.setDuration(420)
+        self.flash.setStartValue(180)
+        self.flash.setEndValue(0)
+        self.flash.valueChanged.connect(
+            lambda alpha: self.status.setStyleSheet(
+                f"color: #ffbebe; background: rgba(140,20,20,{alpha}); font-weight: bold"
+            )
+        )
         self.board = Board()
         self.board.setEnabled(False)
+        self.board.hide()
         self.board.moved.connect(self.play)
         layout.addWidget(self.board, 1)
         self.received.connect(self.show_result)
@@ -49,15 +71,20 @@ class Puzzles(QWidget):
         self.daily_button.setEnabled(False)
         self.random_button.setEnabled(False)
         self.board.setEnabled(False)
+        self.flash.stop()
+        self.status.setStyleSheet("")
         self.status.setText("Loading puzzle…")
         self.pending = self.runtime.submit(
             self.fetch(daily, self.difficulty.currentText().lower())
         )
 
     async def fetch(self, daily, difficulty):
-        loop = asyncio.get_running_loop()
+        async with self.runtime.lichess_lock:
+            await self.fetch_locked(daily, difficulty)
+
+    async def fetch_locked(self, daily, difficulty):
         try:
-            if loop.time() < self.cooldown:
+            if time.monotonic() < self.runtime.lichess_retry:
                 self.received.emit(None, "Lichess is limiting requests. Try again in a minute.")
                 return
             async with httpx.AsyncClient(timeout=10) as client:
@@ -67,7 +94,7 @@ class Puzzles(QWidget):
                     params=None if daily else {"difficulty": difficulty},
                 )
                 if response.status_code == 429:
-                    self.cooldown = loop.time() + 60
+                    self.runtime.lichess_retry = time.monotonic() + 60
                     self.received.emit(None, "Lichess is limiting requests. Try again in a minute.")
                     return
                 response.raise_for_status()
@@ -94,6 +121,9 @@ class Puzzles(QWidget):
             self.index = 0
             self.side = position.turn
             self.title = message
+            self.color = "White" if self.side else "Black"
+            self.turn.setText(f"{self.color} to move")
+            self.board.show()
             self.board.show_position(position, self.side, None, None)
         self.board.setEnabled(self.index < len(self.solution))
 
@@ -101,8 +131,12 @@ class Puzzles(QWidget):
         if self.index >= len(self.solution):
             return
         if move.uci() != self.solution[self.index]:
-            self.status.setText(f"{self.title} · Try another move.")
+            self.status.setText("Incorrect move. Try again.")
+            self.flash.stop()
+            self.flash.start()
             return
+        self.flash.stop()
+        self.status.setStyleSheet("")
         position = self.board.board.copy()
         position.push(move)
         self.index += 1
@@ -111,6 +145,8 @@ class Puzzles(QWidget):
             self.index += 1
         self.board.show_position(position, self.side, None, None)
         solved = self.index == len(self.solution)
+        if solved:
+            self.turn.setText(f"Solved! You played {self.color}.")
         self.status.setText(f"{self.title} · {'Solved!' if solved else 'Correct. Find the next move.'}")
         self.board.setEnabled(not solved)
 

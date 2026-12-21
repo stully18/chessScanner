@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QStyledItemDelegate,
+    QStyle,
     QTableView,
     QVBoxLayout,
     QWidget,
@@ -110,6 +112,17 @@ class Games(QAbstractTableModel):
             return {"Win": QColor("#50d5ab"), "Loss": QColor("#ff9388")}.get(cells[5])
 
 
+class GameRowHover(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        table = self.parent()
+        if table.viewport().underMouse() and table.rowAt(
+            table.viewport().mapFromGlobal(table.cursor().pos()).y()
+        ) == index.row():
+            option.backgroundBrush = QColor("#30544C")
+        option.state &= ~QStyle.State_MouseOver
+
+
 class Library(QWidget):
     training_requested = Signal()
     opened = Signal(object)
@@ -175,6 +188,10 @@ class Library(QWidget):
         self.coverage = QLabel()
         layout.addWidget(self.coverage)
         self.table = QTableView()
+        self.table.setMouseTracking(True)
+        self.table.setItemDelegate(GameRowHover(self.table))
+        self.table.entered.connect(lambda _: self.table.viewport().update())
+        self.table.viewportEntered.connect(self.table.viewport().update)
         self.model = Games()
         self.table.setModel(self.model)
         self.table.setAccessibleName("Recent games")

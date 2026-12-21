@@ -22,6 +22,7 @@ from board import Board
 from studio import Player, Moves, Momentum, header, card, row, text, theme, badge
 from library import Library, button
 from puzzles import Puzzles
+from popularity import Popularity
 from review import TURNS
 from runtime import Runtime
 
@@ -184,6 +185,9 @@ class Reviewer(QWidget):
         self.bestLabel = text("", "best")
         self.playedLabel = text("", "played")
         row(coach, self.bestLabel, self.playedLabel, None, self.details)
+        self.popularity = Popularity(window, r)
+        self.popular_button = button("Most played move", self.popularity.request)
+        row(coach, self.popular_button, self.popularity)
         self.info = label()
         self.info.setObjectName("info")
         self.line = button("Explore engine line", self.explore)
@@ -332,6 +336,7 @@ class Reviewer(QWidget):
         r = self.r
         n = r.cursor
         branch = r.branch is not None
+        self.popularity.display(r.branch if branch else r.positions[max(0, n - 1)])
         best, played = r.pair(n)
         alt = n > 0 and best and best.pv and best.pv[0] != r.positions[n].peek()
         b = r.branch if branch else r.positions[n - int(self.before)]
@@ -447,6 +452,8 @@ class Window(QStackedWidget):
         self.runtime.submit(self.runtime.replace(self.token, r.positions))
 
     def back(self):
+        if self.review.popularity.pending:
+            self.review.popularity.pending.cancel()
         self.token += 1
         self.runtime.submit(self.runtime.replace(self.token))
         self.setCurrentWidget(self.library)
@@ -491,6 +498,8 @@ class Window(QStackedWidget):
         return super().eventFilter(target, event)
 
     def closeEvent(self, event):
+        if self.review and self.review.popularity.pending:
+            self.review.popularity.pending.cancel()
         self.puzzles.cancel()
         self.library.updates.cancel()
         self.library.cancel()

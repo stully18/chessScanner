@@ -18,6 +18,8 @@ class Runtime(QObject):
         self.archive = Archive()
         self.engine = self.job = None
         self.lock = asyncio.Lock()
+        self.lichess_lock = asyncio.Lock()
+        self.lichess_retry = 0
         self.generation = 0
 
     def submit(self, coro):
