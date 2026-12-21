@@ -13,7 +13,7 @@ import httpx
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QMessageBox, QProgressDialog, QPushButton
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 REPO = "stully18/chessScanner"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 INSTALLER = "chessScanner-Setup-x64.exe"

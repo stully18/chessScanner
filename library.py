@@ -111,6 +111,7 @@ class Games(QAbstractTableModel):
 
 
 class Library(QWidget):
+    training_requested = Signal()
     opened = Signal(object)
     ready = Signal(int, str, object)
 
@@ -137,6 +138,7 @@ class Library(QWidget):
         self.heading = QLabel("Recent games")
         self.heading.setObjectName("title")
         top.addWidget(self.heading, 1)
+        top.addWidget(button("Training Puzzles", self.training_requested.emit))
         top.addWidget(self.name)
         top.addWidget(button("Refresh", self.refresh))
         import_button = button("Import PGN", self.import_file)

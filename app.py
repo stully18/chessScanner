@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from board import Board
 from studio import Player, Moves, Momentum, header, card, row, text, theme, badge
 from library import Library, button
+from puzzles import Puzzles
 from review import TURNS
 from runtime import Runtime
 
@@ -425,6 +426,9 @@ class Window(QStackedWidget):
         self.library = Library(self.runtime)
         self.library.opened.connect(self.open_game)
         self.addWidget(self.library)
+        self.puzzles = Puzzles(self.runtime, lambda: self.setCurrentWidget(self.library))
+        self.addWidget(self.puzzles)
+        self.library.training_requested.connect(lambda: self.setCurrentWidget(self.puzzles))
         self.setWindowTitle("chessScanner")
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1300, screen.width() - 30), min(900, screen.height() - 60))
@@ -487,6 +491,7 @@ class Window(QStackedWidget):
         return super().eventFilter(target, event)
 
     def closeEvent(self, event):
+        self.puzzles.cancel()
         self.library.updates.cancel()
         self.library.cancel()
         self.runtime.shutdown()

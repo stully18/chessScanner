@@ -16,6 +16,10 @@ Double-click a game or select it and press Enter. Offline, use **Import PGN** wi
 - **Before move** (B) compares the played move in red with the engine choice in teal when they differ. F flips the board without changing the selected player. Home and End go to the first and last positions. Player clocks use recorded PGN times when available. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
 - **Export PGN** saves the original game, including existing PGN variations. New analysis and branches are session-only. Closing clears the library and reviews. There is no login, telemetry or remote analysis.
 
+## Training puzzles
+
+Open **Training Puzzles** from the games library. Solve the Lichess daily puzzle or choose a difficulty and load a random puzzle. Puzzle loading requires internet access and works without a Lichess account.
+
 ## Updates
 
 Install version 0.2.1 once to get the updater. Older versions need that manual upgrade. The installed app checks the public GitHub latest-release API when it starts. Use **Check for updates** in the library to retry. A newer stable release changes the button to **Update to v…**. Approve the download to verify the installer against GitHub's SHA-256 digest, run the per-user upgrade and restart the app. Export anything you need first because restarting clears the session. Offline use still works. No player or game information is sent to GitHub.
