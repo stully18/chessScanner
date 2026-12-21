@@ -1,7 +1,7 @@
 [Setup]
 AppId=chessScanner
 AppName=chessScanner
-AppVersion=0.2.2
+AppVersion=0.2.3
 DefaultDirName={localappdata}\Programs\chessScanner
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible and not arm64
