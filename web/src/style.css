@@ -145,6 +145,8 @@ button:disabled kbd { color: inherit; }
   border-radius: 8px; background: var(--card);
 }
 .card.row { flex-direction: row; }
+/* The buttons get their own line below the best and played moves. */
+.footer .legend ~ .gap { flex-basis: 100%; }
 .footer .small { min-height: 30px; padding: 5px 10px; }
 .footer .result { order: 1; width: 100%; }
 .footer .result:empty { margin-top: -8px; }

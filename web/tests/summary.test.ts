@@ -5,7 +5,7 @@ import { accuracy, graded, moments } from '../src/summary.ts';
 
 /** A score by White's expected result, from 0 to 1. */
 const at = (white: number, pv: string[] = []): Score => ({
-  cp: Math.round((white - 0.5) * 1000),
+  cp: Math.max(-1500, Math.min(1500, Math.round(Math.log(white / (1 - white)) / 0.0037))),
   mate: null,
   wdl: [white * 1000, 0, (1 - white) * 1000],
   depth: 10,
@@ -63,6 +63,12 @@ describe('accuracy', () => {
     expect(accuracy(r, 'black')!).toBeLessThan(30);
     expect(accuracy(r, 'white')).toBeCloseTo(100);
   });
+});
+
+it('keeps one blunder from hiding among good moves', () => {
+  const r = review(GAME, [0.5, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]);
+  // A plain average of one bad move in four would be above 75.
+  expect(accuracy(r, 'white')!).toBeLessThan(60);
 });
 
 it('lists the moves that earned each grade', () => {
