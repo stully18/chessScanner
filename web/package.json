@@ -10,15 +10,19 @@
     "prebuild": "npm run engine",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run tests",
+    "test:browser": "playwright test"
   },
   "dependencies": {
+    "@lichess-org/chessground": "10.5.0",
     "chessops": "0.15.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "stockfish": "19.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",

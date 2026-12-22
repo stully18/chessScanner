@@ -1,0 +1,386 @@
+import type { Color } from 'chessops/types';
+import { makePgn } from 'chessops/pgn';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+
+import { type Arrow, Board } from './Board.tsx';
+import { browserOptions, openBrowserEngine } from './browserEngine.ts';
+import { Engine, type EngineEvent } from './engine.ts';
+import { Momentum } from './Momentum.tsx';
+import { Moves } from './Moves.tsx';
+import { display, expected, follow, type Grade, type Ply, type Review, sanLine, TURNS } from './review.ts';
+import { Badge, GRADES, saveFile, Shell } from './ui.tsx';
+
+const NAME = { white: 'White', black: 'Black' } as const;
+const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function Reviewer({ review: r, onBack }: { review: Review; onBack: () => void }) {
+  const [, render] = useReducer((n: number) => n + 1, 0);
+  const [bottom, setBottom] = useState(r.side);
+  const [before, setBefore] = useState(false);
+  const [animate, setAnimate] = useState(false);
+  const [origin, setOrigin] = useState(0);
+  const [details, setDetails] = useState(false);
+  const [status, setStatus] = useState('Loading Stockfish…');
+  const [settings, setSettings] = useState('');
+  const engine = useRef<Engine | null>(null);
+
+  useEffect(() => {
+    const accept = (event: EngineEvent) => {
+      if (event.kind === 'settings') setSettings(event.text);
+      if (event.kind === 'refining') setStatus(`Refining · ${event.remaining} remaining`);
+      if (event.kind === 'complete') setStatus('Review complete');
+      if (event.kind === 'failed') setStatus(`Analysis unavailable · ${event.message}`);
+      if (event.kind === 'score') {
+        r.score(event.ply, event.score);
+        setStatus(`Analyzed ${r.scores.size} / ${r.positions.length} positions`);
+      }
+      if (event.kind === 'verified') r.verify(event.ply, event);
+      if (event.kind === 'branch' && event.revision === r.revision) r.branchScore = event.score;
+      render();
+    };
+    const current = new Engine(openBrowserEngine, accept, browserOptions());
+    engine.current = current;
+    void current.run(r.positions);
+    return () => current.stop();
+  }, [r]);
+
+  /** Shows a new position and points the engine at it. */
+  function moved(motion = false) {
+    setAnimate(motion && !still());
+    setBefore(false);
+    engine.current?.prioritize(r.cursor, r.branch && { revision: r.revision, ply: r.branch });
+    render();
+  }
+
+  function seek(n: number, motion = false) {
+    if (n < 0 || n >= r.positions.length) return;
+    const step = motion && !before && !r.branch && Math.abs(n - r.cursor) === 1;
+    r.seek(n);
+    moved(step);
+  }
+
+  function step(direction: 1 | -1, jump = false, repeat = false) {
+    const n = jump ? r.jump(direction) : r.cursor + direction;
+    if (n !== undefined) seek(n, !jump && !repeat);
+  }
+
+  function toggle() {
+    if (!r.cursor || r.branch) return;
+    setAnimate(false);
+    setBefore(!before);
+  }
+
+  function flip() {
+    setAnimate(false);
+    setBottom(other(bottom));
+  }
+
+  function vary(from: number, branch: Ply) {
+    setOrigin(from);
+    r.vary(branch);
+    moved();
+  }
+
+  const n = r.cursor;
+  const last = r.moves.length - 1;
+  const shown = r.branch ?? r.positions[before ? n - 1 : n];
+
+  function onKey(event: KeyboardEvent) {
+    const { key, repeat } = event;
+    const target = event.target as HTMLElement;
+    if (event.altKey || event.metaKey || event.shiftKey || target.closest('input, textarea, select')) return;
+    const arrow = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+    if (arrow) step(arrow, event.ctrlKey, repeat);
+    else if (event.ctrlKey) return;
+    else {
+      const shortcut = {
+        b: toggle,
+        f: flip,
+        home: () => seek(0),
+        end: () => seek(last),
+      }[key.toLowerCase()];
+      if (!shortcut) return;
+      if (!repeat) shortcut();
+    }
+    event.preventDefault();
+  }
+  const keys = useRef(onKey);
+  keys.current = onKey;
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => keys.current(event);
+    addEventListener('keydown', listen);
+    return () => removeEventListener('keydown', listen);
+  }, []);
+  // The move list is memoized, so it needs a callback that never changes.
+  const seekLatest = useRef(seek);
+  seekLatest.current = seek;
+  const select = useCallback((ply: number) => seekLatest.current(ply), []);
+
+  const { best, played } = r.pair(n);
+  const label = r.branch ? undefined : r.labels.get(n);
+  const move = n ? r.positions[n].moves.at(-1)! : undefined;
+  const preferred = n ? best?.pv[0] : undefined;
+  const preferredSan = preferred && sanLine(r.positions[n - 1], [preferred]).replace(/^\d+\.+ /, '');
+  const differs = preferred !== undefined && preferred !== move;
+  const arrows: Arrow[] =
+    before && differs
+      ? [
+          { uci: move!, kind: 'played' },
+          { uci: preferred, kind: 'best' },
+        ]
+      : [];
+  const score = r.branch ? r.branchScore : before ? best : r.scores.get(n);
+
+  const h = (key: string) => r.game.headers.get(key);
+  const clocks = r.branch ? undefined : r.clocks[before ? n - 1 : n];
+
+  let takeaway = 'Use ← and → to replay the game, or move a piece to try a variation.';
+  if (r.branch) {
+    takeaway = `From ply ${origin} · ${sanLine(r.positions[origin], r.branch.moves.slice(origin))}`;
+  } else if (n) {
+    const who = r.positions[n - 1].pos.turn === r.side ? 'You' : 'Your opponent';
+    takeaway = `${who} played ${r.san(n)}`;
+    if (!preferredSan) takeaway += '.';
+    else if (!differs) takeaway += ', Stockfish’s first choice.';
+    else takeaway += `. Stockfish preferred ${preferredSan}.${before ? '' : ' Press B to compare.'}`;
+  }
+
+  const source = r.branch || !n ? score : best;
+  const start = r.branch ? n : Math.max(0, n - 1);
+  const checked = r.verified.has(n) ? 'verified' : label && TURNS.has(label) ? 'provisional' : '';
+
+  const player = (color: Color) => (
+    <Player
+      name={h(NAME[color]) ?? '?'}
+      rating={h(`${NAME[color]}Elo`) ?? '—'}
+      color={color}
+      seconds={clocks?.[color] ?? null}
+      result={color === r.side ? r.result : '*'}
+    />
+  );
+
+  return (
+    <Shell account={`${h(NAME[r.side])}   ${h(`${NAME[r.side]}Elo`) ?? '—'}`} onBack={onBack}>
+      <main className="workspace">
+        <div className="row">
+          <button onClick={onBack}>← Library</button>
+          <h1 title={`${h('White')} vs. ${h('Black')}`}>
+            {h('White')} vs. {h('Black')}
+          </h1>
+          {r.control && <span className="clock">{r.control}</span>}
+          <span role="status" className={status === 'Review complete' ? 'badge done' : 'progress'}>
+            {status}
+          </span>
+          <span className="gap" />
+          <button className="accent" onClick={() => saveFile('game.pgn', makePgn(r.game))}>
+            ↓ Export PGN
+          </button>
+        </div>
+        <div className="body">
+          <section className="card board-card" aria-label="Board">
+            {player(other(bottom))}
+            <Board
+              ply={shown}
+              bottom={bottom}
+              arrows={arrows}
+              white={score ? expected(score, 'white') : 0.5}
+              animate={animate}
+              onMove={(uci) => vary(r.branch ? origin : before ? n - 1 : n, follow(shown, [uci]).ply)}
+            />
+            {player(bottom)}
+            <div className="row controls">
+              <Nav label="First position" keys="Home" disabled={!n && !r.branch} onClick={() => seek(0)}>
+                |‹
+              </Nav>
+              <Nav
+                label="Previous turning point"
+                keys="Ctrl+Left"
+                disabled={r.jump(-1) === undefined}
+                onClick={() => step(-1, true)}
+              >
+                «
+              </Nav>
+              <Nav label="Previous move" keys="Left" disabled={!n} onClick={() => step(-1)}>
+                ‹
+              </Nav>
+              <Nav label="Next move" keys="Right" disabled={n === last} onClick={() => step(1)} primary>
+                ›
+              </Nav>
+              <Nav
+                label="Next turning point"
+                keys="Ctrl+Right"
+                disabled={r.jump(1) === undefined}
+                onClick={() => step(1, true)}
+              >
+                »
+              </Nav>
+              <Nav label="Last position" keys="End" disabled={n === last && !r.branch} onClick={() => seek(last)}>
+                ›|
+              </Nav>
+              <span className="gap" />
+              <button aria-pressed={before} disabled={!n || !!r.branch} onClick={toggle}>
+                {before ? 'After move' : 'Before move'} <kbd>B</kbd>
+              </button>
+              <button aria-label="Flip board" title="Flip board (F)" onClick={flip}>
+                ⇅ <kbd>F</kbd>
+              </button>
+            </div>
+          </section>
+          <div className="panel">
+            <section className="card">
+              <div className="row">
+                <h2>Match momentum</h2>
+                <span className="gap" />
+                <span className="score" title="Positive favors White, negative favors Black">
+                  {score ? display(score) : '—'}
+                </span>
+              </div>
+              <Momentum review={r} focus={before ? n - 1 : n} onSelect={seek} />
+            </section>
+            <section className="card coach" aria-label="Move review">
+              <div className="row">
+                <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
+                {label && <Badge color={GRADES[label]}>{label}</Badge>}
+                <span className="gap" />
+                {label && (
+                  <span className="muted">
+                    {display(best!)} → {display(played!)}
+                  </span>
+                )}
+              </div>
+              <p>{takeaway}</p>
+              <div className="row small">
+                {!r.branch && preferredSan && (
+                  <>
+                    <span className="best">━ Best {preferredSan}</span>
+                    <span className="played">━ Played {r.san(n)}</span>
+                  </>
+                )}
+                <span className="gap" />
+                <button aria-expanded={details} aria-pressed={details} onClick={() => setDetails(!details)}>
+                  Engine details
+                </button>
+              </div>
+              {details && (
+                <p className="info">
+                  {settings}
+                  {source && (
+                    <>
+                      {`\nDepth ${source.depth}   ${sanLine(r.branch ?? r.positions[start], source.pv)}`}
+                      {`\nWhite wins/draws/losses per 1000   ${source.wdl.join(' / ')}`}
+                      {n && played && !r.branch ? `\nPlayed ${display(played)} · depth ${played.depth}` : ''}
+                    </>
+                  )}
+                </p>
+              )}
+              {details && !r.branch && !!source?.pv.length && (
+                <button onClick={() => vary(start, follow(r.positions[start], source.pv).ply)}>
+                  Explore engine line
+                </button>
+              )}
+              {r.branch && <button onClick={() => seek(n)}>Return to game</button>}
+            </section>
+            <section className="card moves-card">
+              <div className="row">
+                <h2>Move list</h2>
+                <span className="gap" />
+                <span className="muted small">
+                  {n} / {last} plies{checked && `  ·  ${checked}`}
+                </span>
+              </div>
+              <Moves review={r} onSelect={select} />
+              <Totals review={r} onSelect={seek} />
+            </section>
+          </div>
+        </div>
+      </main>
+    </Shell>
+  );
+}
+
+interface NavProps {
+  label: string;
+  keys: string;
+  disabled: boolean;
+  primary?: boolean;
+  onClick: () => void;
+  children: string;
+}
+
+function Nav({ label, keys, disabled, primary, onClick, children }: NavProps) {
+  return (
+    <button
+      className={primary ? 'nav primary' : 'nav'}
+      aria-label={label}
+      title={`${label} (${keys})`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface PlayerProps {
+  name: string;
+  rating: string;
+  color: Color;
+  seconds: number | null;
+  /** The game result, shown only for the reviewing player. */
+  result: string;
+}
+
+function Player({ name, rating, color, seconds, result }: PlayerProps) {
+  const outcome =
+    result === '1/2-1/2' ? 'Draw' : result === '*' ? '' : (result === '1-0') === (color === 'white') ? 'Win' : 'Loss';
+  const pad = (value: number) => String(Math.floor(value)).padStart(2, '0');
+  return (
+    <div className="row player">
+      <span className={`dot ${color}`} aria-hidden="true" />
+      <span className="heading">{name}</span>
+      <span className="muted">{rating}</span>
+      {outcome && (
+        <Badge color={{ Win: '#34D399', Loss: '#F87171', Draw: '#4FDBC8' }[outcome]!}>
+          {result} {outcome}
+        </Badge>
+      )}
+      <span className="gap" />
+      <span className="muted">{NAME[color]}</span>
+      <span className="clock">{seconds === null ? '–:––' : `${pad(seconds / 60)}:${pad(seconds % 60)}`}</span>
+    </div>
+  );
+}
+
+function Totals({ review: r, onSelect }: { review: Review; onSelect: (n: number) => void }) {
+  const lines = (['white', 'black'] as const).map((color) => {
+    const labels = [...r.labels].filter(([n]) => r.positions[n - 1].pos.turn === color).map(([, label]) => label);
+    const counts = (Object.keys(GRADES) as Grade[])
+      .map((grade) => [labels.filter((label) => label === grade).length, grade] as const)
+      .filter(([count]) => count);
+    return { color, text: counts.map(([count, grade]) => `${count} ${grade}`).join(' · ') };
+  });
+  const [swing] = [...r.verified]
+    .filter(([n]) => TURNS.has(r.labels.get(n)!))
+    .map(([n, { best, played }]) => ({ n, size: Math.abs(expected(best, 'white') - expected(played, 'white')) }))
+    .sort((a, b) => b.size - a.size);
+  return (
+    <>
+      {r.labels.size > 0 && (
+        <dl className="totals">
+          {lines.map(({ color, text }) => (
+            <div key={color}>
+              <dt>{NAME[color]}</dt>
+              <dd>{text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {swing && (
+        <button onClick={() => onSelect(swing.n)}>
+          Largest verified swing   {r.moves[swing.n]}   ({Math.round(swing.size * 100)}%) →
+        </button>
+      )}
+    </>
+  );
+}

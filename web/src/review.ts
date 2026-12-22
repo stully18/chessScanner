@@ -1,7 +1,7 @@
 import { castlingSide, normalizeMove, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { type Game, parseComment, parsePgn, type PgnNodeData, startingPosition } from 'chessops/pgn';
-import { makeSan, parseSan } from 'chessops/san';
+import { makeSan, makeSanVariation, parseSan } from 'chessops/san';
 import type { Color, Move } from 'chessops/types';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
 
@@ -111,7 +111,10 @@ function check(game: PgnGame) {
       const move = parseSan(at.pos, san);
       if (!move) {
         // A null move is allowed in a variation. Positions after it can't be replayed.
-        if (!main && NULL_MOVES.has(san)) continue;
+        if (!main && NULL_MOVES.has(san)) {
+          child.data.san = '--';
+          continue;
+        }
         throw new Error(`Illegal move ${san}.`);
       }
       const pos = at.pos.clone();
@@ -120,6 +123,21 @@ function check(game: PgnGame) {
     }
   }
 }
+
+/** Plays engine moves until the line ends or the game does. */
+export function follow(from: Ply, line: string[]): { ply: Ply; moves: Move[] } {
+  let ply = from;
+  const moves: Move[] = [];
+  for (const uci of line) {
+    const move = fromUci(ply.pos, uci);
+    if (!move || !ply.pos.isLegal(move) || terminal(ply)) break;
+    ply = play(ply, move);
+    moves.push(move);
+  }
+  return { ply, moves };
+}
+
+export const sanLine = (from: Ply, line: string[]) => makeSanVariation(from.pos, follow(from, line).moves);
 
 export function parse(text: string): PgnGame[] {
   const games = parsePgn(text.replace(/^\uFEFF/, ''));
@@ -206,8 +224,8 @@ export class Review {
     this.revision++;
   }
 
-  vary(from: Ply, moves: Move[]) {
-    this.view(moves.reduce(play, from));
+  vary(branch: Ply) {
+    this.view(branch);
   }
 
   seek(n: number) {

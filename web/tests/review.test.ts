@@ -1,6 +1,7 @@
+import { makePgn } from 'chessops/pgn';
 import { describe, expect, it } from 'vitest';
 
-import { classify, display, first, fromUci, parse, play, Review, type Score, sideFor, terminal } from '../src/review.ts';
+import { classify, display, first, follow, fromUci, parse, play, Review, sanLine, type Score, sideFor, terminal } from '../src/review.ts';
 
 const line = (pgn: string) => new Review(parse(pgn)[0], 'white');
 const cp = (value: number, win: number, pv: string[] = []): Score => ({
@@ -59,6 +60,30 @@ describe('positions', () => {
   });
 });
 
+describe('export', () => {
+  it('keeps the start position, variations, comments and clocks', () => {
+    const pgn = `[White "A \\"B\\""]
+[Black "C"]
+[Result "1-0"]
+[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]
+
+{ intro } 1. e4 $1 { [%clk 0:01:00] good } ( 1. e3 Kd7 ( 1... Ke7 2. e4 ) 2. Kd2 ) ( 1. Kd2 0000 ) 1... Kd7 1-0`;
+    const saved = makePgn(parse(pgn)[0]);
+    for (const part of ['A \\"B\\"', '[FEN "4k3', 'intro', '$1', '[%clk 0:01:00] good', '1... Ke7 2. e4', 'Kd2 --', '1-0']) {
+      expect(saved).toContain(part);
+    }
+    expect(makePgn(parse(saved)[0])).toBe(saved);
+  });
+});
+
+describe('engine lines', () => {
+  it('stop at the end of the game or the first impossible move', () => {
+    const start = line('1. e4 *').positions[0];
+    expect(sanLine(start, ['f2f3', 'e7e5', 'g2g4', 'd8h4', 'a2a3'])).toBe('1. f3 e5 2. g4 Qh4#');
+    expect(follow(start, ['e2e4', 'e2e4']).moves).toHaveLength(1);
+  });
+});
+
 describe('review', () => {
   const GAME = '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0';
 
@@ -91,10 +116,9 @@ describe('review', () => {
     review.seek(2);
     expect(review.jump(-1)).toBe(1);
     const { revision } = review;
-    review.vary(review.positions[2], [fromUci(review.positions[2].pos, 'g1f3')!]);
+    review.vary(follow(review.positions[2], ['g1f3']).ply);
     expect(review.revision).toBeGreaterThan(revision);
     expect([review.cursor, review.labels.size, review.branch!.moves.at(-1)]).toEqual([2, 2, 'g1f3']);
-    expect(() => review.vary(review.positions[2], [fromUci(review.positions[2].pos, 'e4e5')!])).toThrow();
     review.seek(2);
     expect(review.branch).toBeNull();
   });
