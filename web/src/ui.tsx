@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Grade } from './review.ts';
 
 export const GRADES: Record<Grade, string> = {
+  Brilliant: '#A78BFA',
   Best: '#34D399',
   Good: '#86EFAC',
   Inaccuracy: '#FBBF24',
@@ -18,6 +19,7 @@ const text = (glyphs: string) =>
 
 /** What the board draws on the moved piece, inside a circle at (82, 18) with radius 19. */
 export const ICONS: Record<Grade, string> = {
+  Brilliant: text('!!'),
   Best: '<path d="M82 7l3.2 7.2 7.8.8-5.9 5.2 1.7 7.7-6.8-4-6.8 4 1.7-7.7-5.9-5.2 7.8-.8z"/>',
   Good: '<path d="M74 18.5l5.5 5.5 10.5-11" fill="none" stroke="#09100d" stroke-width="4.5"/>',
   Inaccuracy: text('?!'),

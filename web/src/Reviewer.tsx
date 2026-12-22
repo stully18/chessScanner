@@ -48,7 +48,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
         r.score(event.ply, event.score);
         setStatus(`Analyzed ${r.scores.size} / ${r.positions.length} positions`);
       }
-      if (event.kind === 'verified') r.verify(event.ply, event);
+      if (event.kind === 'verified') r.verify(event.ply, event, event.brilliant);
       if (event.kind === 'branch' && event.revision === r.revision) r.branchScore = event.score;
       render();
     };
@@ -154,7 +154,8 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const move = n ? r.positions[n].moves.at(-1)! : undefined;
   const preferred = n ? best?.pv[0] : undefined;
   const preferredSan = preferred && sanLine(r.positions[n - 1], [preferred]).replace(/^\d+\.+ /, '');
-  const differs = preferred !== undefined && preferred !== move;
+  // A Brilliant move can be a hair behind the engine's favorite. Pointing at another move would only confuse.
+  const differs = preferred !== undefined && preferred !== move && label !== 'Brilliant';
   const arrows: Arrow[] = [];
   if (differs && !r.branch) {
     if (before) arrows.push({ uci: move!, kind: 'played' });
@@ -173,6 +174,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     const who = r.positions[n - 1].pos.turn === r.side ? 'You' : 'Your opponent';
     takeaway = `${who} played ${r.san(n)}`;
     if (!preferredSan) takeaway += '.';
+    else if (label === 'Brilliant') takeaway += ', a sound sacrifice.';
     else if (!differs) takeaway += ', Stockfish’s first choice.';
     else takeaway += `. Stockfish preferred ${preferredSan}.`;
   }
@@ -304,7 +306,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                 </div>
               )}
               <div className="row small">
-                {!r.branch && preferredSan && (
+                {!r.branch && preferredSan && label !== 'Brilliant' && (
                   <>
                     <span className="best">━ Best {preferredSan}</span>
                     <span className="played" style={{ color: label && !before ? GRADES[label] : undefined }}>
@@ -452,7 +454,7 @@ function Totals({ review: r, onSelect }: { review: Review; onSelect: (n: number)
     return { color, text: counts.map(([count, grade]) => `${count} ${grade}`).join(' · ') };
   });
   const [swing] = [...r.verified]
-    .filter(([n]) => TURNS.has(r.labels.get(n)!))
+    .filter(([n]) => TURNS.has(r.labels.get(n)!) && !r.brilliant.has(n))
     .map(([n, { best, played }]) => ({ n, size: Math.abs(expected(best, 'white') - expected(played, 'white')) }))
     .sort((a, b) => b.size - a.size);
   return (

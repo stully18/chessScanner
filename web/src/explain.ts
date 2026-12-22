@@ -5,6 +5,8 @@ import { SquareSet } from 'chessops/squareSet';
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeSquare, opposite } from 'chessops/util';
 
+import { sacrifice } from './brilliant.ts';
+import { capturers, exchange, pass, VALUES } from './exchange.ts';
 import { follow, type Grade, type Pair, type Ply, sanLine } from './review.ts';
 
 /** A line that can be played on the board. */
@@ -38,7 +40,6 @@ interface Gain {
   promotes: boolean;
 }
 
-const VALUES: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 };
 /** Engine lines are less reliable the longer they get. */
 const LINE = 12;
 /** A gain that takes longer than this isn't what the move is about. */
@@ -56,34 +57,6 @@ function steps(from: Ply, line: string[]): Step[] {
     const taken = passant ? 'pawn' : target && target.color !== before.turn ? target.role : undefined;
     return { move: move as NormalMove, before, after: pos, taken };
   });
-}
-
-/** The pieces that can legally capture on a square, least valuable first. */
-function capturers(pos: Position, square: Square): Square[] {
-  if (pos.board.get(square)?.color !== opposite(pos.turn)) return [];
-  const ctx = pos.ctx();
-  return [...pos.kingAttackers(square, pos.turn, pos.board.occupied)]
-    .filter((from) => pos.dests(from, ctx).has(square))
-    .sort((a, b) => VALUES[pos.board.getRole(a)!] - VALUES[pos.board.getRole(b)!]);
-}
-
-/** What the side to move wins by capturing on a square, if both sides keep recapturing sensibly. */
-function exchange(pos: Position, square: Square): number {
-  const [from] = capturers(pos, square);
-  if (from === undefined) return 0;
-  const value = VALUES[pos.board.getRole(square)!];
-  const next = pos.clone();
-  const promotes = pos.board.getRole(from) === 'pawn' && (square < 8 || square > 55);
-  next.play({ from, to: square, promotion: promotes ? 'queen' : undefined });
-  return Math.max(0, value - exchange(next, square));
-}
-
-/** The same position with the other player to move. */
-function pass(pos: Position): Position {
-  const next = pos.clone();
-  next.turn = opposite(pos.turn);
-  next.epSquare = undefined;
-  return next;
 }
 
 function balance({ board }: Position, color: Color): number {
@@ -380,6 +353,20 @@ export function explain(
   const instead = (line: string[]) => demos.push({ label: 'Show better line', from: 'before', line });
   const actual = steps(before, [after.moves.at(-1)!, ...replies]);
   const better = steps(before, best.pv);
+  if (label === 'Brilliant') {
+    const offer = sacrifice(before, after, played);
+    const win = gain(actual, color);
+    const piece = offer && `${offer.role} on ${makeSquare(offer.square)}`;
+    let result = 'but keeps at least an equal position';
+    if (played.mate !== null) result = `to force mate in ${Math.abs(played.mate)}`;
+    else if (win?.promotes) result = 'to promote a pawn';
+    else if (win) result = `but ends up winning ${trade(win.won, win.lost)}`;
+    const line = replies.slice(0, played.mate !== null ? Math.abs(played.mate) * 2 - 2 : (win?.length ?? 5) - 1);
+    const how = line.length && line.length <= 4 ? `: ${sanLine(after, line)}` : '';
+    text.push(`This gives up the ${piece ?? 'piece'} ${result}${how}.`);
+    if (line.length) demos.push({ label: 'Show line', from: 'after', line });
+    return { text, demos };
+  }
   if (label === 'Best' || label === 'Good' || label === 'Found mate') {
     const win = gain(actual, color);
     if (played.result) return { text, demos };

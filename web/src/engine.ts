@@ -1,4 +1,5 @@
-import { classify, type Ply, type Score, terminal, TURNS } from './review.ts';
+import { others, sacrifice, sound, special } from './brilliant.ts';
+import { classify, type Pair, type Ply, type Score, terminal, TURNS } from './review.ts';
 
 /** A running UCI engine. The browser uses a Web Worker, scripts can use a native process. */
 export interface Transport {
@@ -11,7 +12,7 @@ export interface Transport {
 export type EngineEvent =
   | { kind: 'settings'; text: string }
   | { kind: 'score'; ply: number; score: Score }
-  | { kind: 'verified'; ply: number; best: Score; played: Score }
+  | { kind: 'verified'; ply: number; best: Score; played: Score; brilliant: boolean }
   | { kind: 'branch'; revision: number; score: Score }
   | { kind: 'refining'; remaining: number }
   | { kind: 'complete' }
@@ -24,6 +25,8 @@ export interface Options {
 
 const FIRST_PASS_MS = 120;
 const DEEPER_MS = 500;
+/** How much a sacrifice may lose in the first pass and still be worth a deeper check. */
+const QUICK_SLACK = 0.05;
 
 /** Reads a UCI info line into a White-positive score. `turn` is the side to move. */
 export function parseInfo(line: string, turn: 'white' | 'black'): Score | undefined {
@@ -131,7 +134,7 @@ export class Engine {
     });
   }
 
-  private async search(ply: Ply, ms: number, only?: string): Promise<Score> {
+  private async search(ply: Ply, ms: number, only?: string[]): Promise<Score> {
     const end = terminal(ply);
     if (end) return end;
     for (let attempt = 0; ; attempt++) {
@@ -140,7 +143,7 @@ export class Engine {
         let score: Score | undefined;
         const moves = ply.moves.length ? ` moves ${ply.moves.join(' ')}` : '';
         await this.ask(
-          [`position fen ${ply.start}${moves}`, `go movetime ${ms}${only ? ` searchmoves ${only}` : ''}`],
+          [`position fen ${ply.start}${moves}`, `go movetime ${ms}${only ? ` searchmoves ${only.join(' ')}` : ''}`],
           ms + 5000,
           (line) => {
             if (line.startsWith('info ')) score = parseInfo(line, ply.pos.turn) ?? score;
@@ -155,6 +158,13 @@ export class Engine {
         if (attempt) throw new Error('Stockfish failed twice. Reopen the game to retry.');
       }
     }
+  }
+
+  /** Whether a move gives up a piece soundly when there was no easy win without it. */
+  private async brilliant(before: Ply, after: Ply, pair: Pair): Promise<boolean> {
+    if (!sound(pair, before) || !sacrifice(before, after, pair.played)) return false;
+    const rest = others(before, after);
+    return rest.length > 0 && special(pair.played, await this.search(before, DEEPER_MS, rest), before);
   }
 
   async run(positions: Ply[]): Promise<void> {
@@ -175,8 +185,12 @@ export class Engine {
         } else {
           candidates ??= new Set(
             [...positions.keys()].slice(1).filter((n) => {
+              const [best, played] = [scores[n - 1], scores[n]];
               const { pos } = positions[n - 1];
-              return TURNS.has(classify(scores[n - 1], scores[n], positions[n].moves.at(-1)!, pos.turn));
+              return (
+                TURNS.has(classify(best, played, positions[n].moves.at(-1)!, pos.turn)) ||
+                (sound({ best, played }, positions[n - 1], QUICK_SLACK) && !!sacrifice(positions[n - 1], positions[n], played))
+              );
             }),
           );
           if (candidates.size) {
@@ -186,8 +200,9 @@ export class Engine {
             const best = await this.search(positions[n - 1], DEEPER_MS);
             const played =
               terminal(positions[n]) ??
-              (best.pv[0] === move ? best : await this.search(positions[n - 1], DEEPER_MS, move));
-            this.emit({ kind: 'verified', ply: n, best, played });
+              (best.pv[0] === move ? best : await this.search(positions[n - 1], DEEPER_MS, [move]));
+            const brilliant = await this.brilliant(positions[n - 1], positions[n], { best, played });
+            this.emit({ kind: 'verified', ply: n, best, played, brilliant });
             candidates.delete(n);
           } else {
             const woken = new Promise<void>((resolve) => (this.wake = resolve));

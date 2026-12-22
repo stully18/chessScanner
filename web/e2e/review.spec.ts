@@ -169,3 +169,15 @@ test('explains a bad PGN and can switch games mid-analysis', async ({ page }) =>
   await complete(page);
   await expect(page.getByText('0 / 2 plies')).toBeVisible();
 });
+
+test('celebrates a sound sacrifice', async ({ page }) => {
+  await open(page, '[FEN "r4r1k/6pp/7N/q7/2Q5/8/6PP/6K1 w - - 0 1"]\n\n1. Qg8+ Rxg8 2. Nf7# *', 'White');
+  await complete(page);
+  await page.keyboard.press('Control+ArrowRight');
+  await expect(title(page)).toHaveText('1. Qg8+');
+  await expect(page.getByRole('button', { name: /Qg8\+ Brilliant · verified/ })).toBeVisible();
+  await expect(page.locator('.grade-icon')).toHaveText('!!');
+  await expect(page.getByText('This gives up the queen on g8 to force mate in 2: 1... Rxg8 2. Nf7#.')).toBeVisible();
+  await expect(page.locator('.cg-shapes line')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('brilliant.png') });
+});

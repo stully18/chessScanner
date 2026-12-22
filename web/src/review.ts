@@ -31,6 +31,7 @@ export interface Score {
 }
 
 export type Grade =
+  | 'Brilliant'
   | 'Best'
   | 'Good'
   | 'Inaccuracy'
@@ -41,6 +42,7 @@ export type Grade =
   | 'Found mate';
 
 export const TURNS: ReadonlySet<Grade> = new Set<Grade>([
+  'Brilliant',
   'Mistake',
   'Blunder',
   'Missed mate',
@@ -179,6 +181,8 @@ export class Review {
   cursor = 0;
   scores = new Map<number, Score>();
   verified = new Map<number, Pair>();
+  /** Sound sacrifices, confirmed by the deeper check. */
+  brilliant = new Set<number>();
   labels = new Map<number, Grade>();
   branch: Ply | null = null;
   branchScore: Score | null = null;
@@ -252,15 +256,17 @@ export class Review {
     this.grade(n + 1);
   }
 
-  verify(n: number, pair: Pair) {
+  verify(n: number, pair: Pair, brilliant = false) {
     this.verified.set(n, pair);
+    if (brilliant) this.brilliant.add(n);
     this.grade(n);
   }
 
   private grade(n: number) {
     const { best, played } = this.pair(n);
     if (n < 1 || !best || !played) return;
-    this.labels.set(n, classify(best, played, this.positions[n].moves.at(-1)!, this.positions[n - 1].pos.turn));
+    const label = classify(best, played, this.positions[n].moves.at(-1)!, this.positions[n - 1].pos.turn);
+    this.labels.set(n, this.brilliant.has(n) ? 'Brilliant' : label);
   }
 
   /** The nearest turning point after (1) or before (-1) the viewed position. */
