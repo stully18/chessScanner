@@ -21,8 +21,16 @@ export function Badge({ children, color }: { children: ReactNode; color: string 
   );
 }
 
-/** The page frame. `onBack` is set while a game is open. */
-export function Shell({ account, onBack, children }: { account?: string; onBack?: () => void; children: ReactNode }) {
+interface ShellProps {
+  account?: string;
+  onBack?: () => void;
+  training?: boolean;
+  children: ReactNode;
+}
+
+/** The page frame. `onBack` is set while a game or the training puzzles are open. */
+export function Shell({ account, onBack, training, children }: ShellProps) {
+  const reviewing = !!onBack && !training;
   return (
     <div className="shell">
       <header>
@@ -35,10 +43,10 @@ export function Shell({ account, onBack, children }: { account?: string; onBack?
             Library
           </button>
           <button
-            className={onBack ? 'tab active' : 'tab'}
-            aria-current={onBack ? 'page' : undefined}
-            disabled={!onBack}
-            title={onBack ? undefined : 'Open a game to review it'}
+            className={reviewing ? 'tab active' : 'tab'}
+            aria-current={reviewing ? 'page' : undefined}
+            disabled={!reviewing}
+            title={reviewing ? undefined : 'Open a game to review it'}
           >
             Reviewer
           </button>

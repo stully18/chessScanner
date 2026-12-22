@@ -6,14 +6,15 @@ import { parse, Review, sideFor } from './review.ts';
 import { saveFile, Shell } from './ui.tsx';
 
 interface Props {
-  onOpen: (review: Review) => void;
+  onOpen: (review: Review, games: () => ArchiveGame[]) => void;
+  onTraining: () => void;
 }
 
 const RESULTS = ['Win', 'Draw', 'Loss', 'Unknown'];
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'daily', 'classical'];
 const archive = new Archive();
 
-export function Library({ onOpen }: Props) {
+export function Library({ onOpen, onTraining }: Props) {
   const [name, setName] = useState(() => new URLSearchParams(location.search).get('player') ?? '');
   const [player, setPlayer] = useState('');
   const [months, setMonths] = useState<string[]>([]);
@@ -26,6 +27,10 @@ export function Library({ onOpen }: Props) {
   const [status, setStatus] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
+  // An open review reads this later, so it includes months that arrive after the game opened.
+  const latest = useRef(loaded);
+  latest.current = loaded;
+  const records = () => [...latest.current.values()].flat();
 
   /** Runs one load at a time. Starting another abandons the last one and its results. */
   function run(message: string, task: (signal: AbortSignal) => Promise<string>) {
@@ -127,7 +132,7 @@ export function Library({ onOpen }: Props) {
       if (record.time_class) {
         review.control = `${record.time_class[0].toUpperCase()}${record.time_class.slice(1)}  ${review.control}`;
       }
-      onOpen(review);
+      onOpen(review, records);
     } catch (error) {
       setStatus((error as Error).message);
     }
@@ -163,6 +168,7 @@ export function Library({ onOpen }: Props) {
           <button className={player ? 'primary' : ''} onClick={() => dialog.current!.showModal()}>
             Import PGN
           </button>
+          <button onClick={onTraining}>Training Puzzles</button>
         </div>
         {player && (
           <>
@@ -262,7 +268,7 @@ export function Library({ onOpen }: Props) {
           player={player}
           onOpen={(review) => {
             dialog.current!.close();
-            onOpen(review);
+            onOpen(review, records);
           }}
         />
       </dialog>

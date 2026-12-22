@@ -94,6 +94,11 @@ dialog::backdrop { background: rgb(9 16 13 / 0.7); }
 .dot { width: 14px; height: 14px; border-radius: 50%; background: #dce5de; }
 .dot.black { border: 3px solid #859490; background: #09100d; }
 
+.wrong {
+  display: block; color: #ffbebe; font-weight: 600; animation: wrong 420ms forwards;
+}
+@keyframes wrong { from { background: rgb(140 20 20 / 0.7); } to { background: rgb(140 20 20 / 0); } }
+
 .board-area { display: grid; flex: 1; min-height: 0; container-type: size; place-items: center; }
 .board { display: flex; gap: 9px; height: round(down, min(100cqh, 100cqw - 23px), 8px); }
 .eval { position: relative; overflow: hidden; width: 14px; background: #202830; }
@@ -150,4 +155,5 @@ cg-board square.move-dest:hover { background: rgb(18 59 50 / 0.35); }
 }
 @media (prefers-reduced-motion: reduce) {
   .eval div { transition: none; }
+  .wrong { animation: none; }
 }

@@ -2,11 +2,13 @@ import type { Color } from 'chessops/types';
 import { makePgn } from 'chessops/pgn';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
+import type { ArchiveGame } from './archive.ts';
 import { type Arrow, Board } from './Board.tsx';
 import { browserOptions, openBrowserEngine } from './browserEngine.ts';
 import { Engine, type EngineEvent } from './engine.ts';
 import { Momentum } from './Momentum.tsx';
 import { Moves } from './Moves.tsx';
+import { archiveCounts, summary } from './popularity.ts';
 import { display, expected, follow, type Grade, type Ply, type Review, sanLine, TURNS } from './review.ts';
 import { Badge, GRADES, saveFile, Shell } from './ui.tsx';
 
@@ -14,7 +16,13 @@ const NAME = { white: 'White', black: 'Black' } as const;
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Reviewer({ review: r, onBack }: { review: Review; onBack: () => void }) {
+interface Props {
+  review: Review;
+  games: () => ArchiveGame[];
+  onBack: () => void;
+}
+
+export function Reviewer({ review: r, games, onBack }: Props) {
   const [, render] = useReducer((n: number) => n + 1, 0);
   const [bottom, setBottom] = useState(r.side);
   const [before, setBefore] = useState(false);
@@ -280,6 +288,7 @@ export function Reviewer({ review: r, onBack }: { review: Review; onBack: () => 
                 </button>
               )}
               {r.branch && <button onClick={() => seek(n)}>Return to game</button>}
+              <Popular ply={r.branch ?? r.positions[start]} games={games} />
             </section>
             <section className="card moves-card">
               <div className="row">
@@ -296,6 +305,41 @@ export function Reviewer({ review: r, onBack }: { review: Review; onBack: () => 
         </div>
       </main>
     </Shell>
+  );
+}
+
+/** The move most often played from this position in the library's games. */
+function Popular({ ply, games }: { ply: Ply; games: () => ArchiveGame[] }) {
+  const [results] = useState(() => new Map<string, string>());
+  const [pending, setPending] = useState(false);
+  const closed = useRef(new AbortController());
+  useEffect(() => {
+    const control = (closed.current = new AbortController());
+    return () => control.abort();
+  }, []);
+  const key = ply.keys.at(-1)!;
+
+  async function lookUp() {
+    if (results.has(key)) return;
+    const { signal } = closed.current;
+    setPending(true);
+    try {
+      const counts = await archiveCounts(games(), key, signal);
+      const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+      results.set(key, summary(counts, total, 'Loaded Chess.com games'));
+      setPending(false);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+
+  return (
+    <div className="row small">
+      <button disabled={pending} onClick={lookUp}>
+        Most played move
+      </button>
+      <span aria-live="polite">{results.get(key) ?? (pending ? 'Looking up moves…' : '')}</span>
+    </div>
   );
 }
 
