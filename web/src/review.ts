@@ -184,6 +184,8 @@ export class Review {
   /** Sound sacrifices, confirmed by the deeper check. */
   brilliant = new Set<number>();
   labels = new Map<number, Grade>();
+  /** Whether every move has been analyzed and every deeper check is done. */
+  complete = false;
   branch: Ply | null = null;
   /** The ply the variation starts from. */
   origin = 0;

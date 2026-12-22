@@ -11,7 +11,8 @@ import { Icon, type IconName } from './icons.tsx';
 import { Momentum } from './Momentum.tsx';
 import { Moves } from './Moves.tsx';
 import { archiveCounts, summary } from './popularity.ts';
-import { display, expected, follow, type Grade, type Ply, type Review, sanLine, TURNS } from './review.ts';
+import { display, follow, type Ply, type Review, sanLine, TURNS } from './review.ts';
+import { Summary } from './Summary.tsx';
 import { Badge, GRADES, saveFile, still, usePhone } from './ui.tsx';
 
 const NAME = { white: 'White', black: 'Black' } as const;
@@ -37,6 +38,9 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   /** The ply on the board while a jump replays the moves on the way, and the time each one gets. */
   const [replay, setReplay] = useState<{ ply: number; pace: number } | null>(null);
   const [details, setDetails] = useState(false);
+  /** Whether the summary is open in place of the move details. A review starts there. */
+  const [overview, setOverview] = useState(!r.cursor && !r.branch);
+  const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('Loading Stockfish…');
   const engine = useRef<Engine | null>(null);
   const playing = useRef(0);
@@ -50,14 +54,24 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   useEffect(() => halt, [r]);
 
   useEffect(() => {
+    let checks = 0;
     const accept = (event: EngineEvent) => {
       if (event.kind === 'settings') r.settings = event.text;
-      if (event.kind === 'refining') setStatus(`Refining · ${event.remaining} remaining`);
-      if (event.kind === 'complete') setStatus('Review complete');
+      if (event.kind === 'refining') {
+        setStatus(`Refining · ${event.remaining} remaining`);
+        checks = Math.max(checks, event.remaining);
+        setProgress(1 - event.remaining / checks / 2);
+      }
+      if (event.kind === 'complete') {
+        setStatus('Review complete');
+        r.complete = true;
+      }
       if (event.kind === 'failed') setStatus(`Analysis unavailable · ${event.message}`);
       if (event.kind === 'score') {
         r.score(event.ply, event.score);
         setStatus(`Analyzed ${r.scores.size} / ${r.positions.length} positions`);
+        // The deeper checks are the other half.
+        setProgress(r.scores.size / r.positions.length / 2);
       }
       if (event.kind === 'verified') r.verify(event.ply, event, event.brilliant);
       if (event.kind === 'branch' && event.revision === r.revision) r.branchScore = event.score;
@@ -76,6 +90,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     halt();
     setAnimate(motion && !still());
     setBefore(false);
+    setOverview(false);
     engine.current?.prioritize(r.cursor, r.branch && { revision: r.revision, ply: r.branch });
     render();
   }
@@ -327,83 +342,97 @@ export function Reviewer({ review: r, games, onBack }: Props) {
             </div>
             <Momentum review={r} focus={before ? n - 1 : n} onSelect={seek} />
           </section>
-          <section className="card coach" aria-label="Move review">
-            <div className="row">
-              <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
-              {label && (
-                <Badge color={GRADES[label]} grade={label}>
-                  {label}
-                </Badge>
-              )}
-              <span className="gap" />
-              {label && (
-                <span className="muted mono">
-                  {display(best!)} → {display(played!)}
-                </span>
-              )}
-            </div>
-            <p>{takeaway}</p>
-            {!r.branch && provisional && !failed && <p className="muted">Checking why…</p>}
-            {!r.branch && why && why.text.length > 0 && <p className="why">{why.text.join(' ')}</p>}
-            {((!r.branch && !!why?.demos.length) || r.branch) && (
-              <div className="row wrap">
-                {r.branch ? (
-                  <button className="primary" onClick={() => seek(n, 'cut')}>
-                    <Icon name="back" /> Return to game
+          {overview ? (
+            <Summary
+              review={r}
+              progress={progress}
+              failed={failed}
+              onSelect={seek}
+              onClose={() => setOverview(false)}
+            />
+          ) : (
+            <>
+              <section className="card coach" aria-label="Move review">
+                <div className="row">
+                  <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
+                  {label && (
+                    <Badge color={GRADES[label]} grade={label}>
+                      {label}
+                    </Badge>
+                  )}
+                  <span className="gap" />
+                  {label && (
+                    <span className="muted mono">
+                      {display(best!)} → {display(played!)}
+                    </span>
+                  )}
+                </div>
+                <p>{takeaway}</p>
+                {!r.branch && provisional && !failed && <p className="muted">Checking why…</p>}
+                {!r.branch && why && why.text.length > 0 && <p className="why">{why.text.join(' ')}</p>}
+                {((!r.branch && !!why?.demos.length) || r.branch) && (
+                  <div className="row wrap">
+                    {r.branch ? (
+                      <button className="primary" onClick={() => seek(n, 'cut')}>
+                        <Icon name="back" /> Return to game
+                      </button>
+                    ) : (
+                      why!.demos.map((demo) => (
+                        <button key={demo.label} onClick={() => show(demo)}>
+                          <Icon name="play" className="teal" /> {demo.label}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+                <div className="row wrap footer">
+                  {!r.branch && preferredSan && label !== 'Brilliant' && (
+                    <>
+                      <span className="legend">
+                        Best: <b className="best">{preferredSan}</b>
+                      </span>
+                      <span className="legend played">
+                        Played: <b style={{ color: label ? GRADES[label] : undefined }}>{r.san(n)}</b>
+                      </span>
+                    </>
+                  )}
+                  <span className="gap" />
+                  <button className="quiet small" onClick={() => setOverview(true)}>
+                    Summary
                   </button>
-                ) : (
-                  why!.demos.map((demo) => (
-                    <button key={demo.label} onClick={() => show(demo)}>
-                      <Icon name="play" className="teal" /> {demo.label}
-                    </button>
-                  ))
+                  <Popular ply={r.branch ?? r.positions[start]} games={games} />
+                  <button className="quiet small" aria-expanded={details} aria-pressed={details} onClick={() => setDetails(!details)}>
+                    Engine details
+                  </button>
+                </div>
+                {details && (
+                  <p className="info">
+                    {r.settings}
+                    {source && (
+                      <>
+                        {`\nDepth ${source.depth}   ${sanLine(r.branch ?? r.positions[start], source.pv)}`}
+                        {`\nWhite wins/draws/losses per 1000   ${source.wdl.join(' / ')}`}
+                        {n && played && !r.branch ? `\nPlayed ${display(played)} · depth ${played.depth}` : ''}
+                      </>
+                    )}
+                  </p>
                 )}
-              </div>
-            )}
-            <div className="row wrap footer">
-              {!r.branch && preferredSan && label !== 'Brilliant' && (
-                <>
-                  <span className="legend">
-                    Best: <b className="best">{preferredSan}</b>
-                  </span>
-                  <span className="legend played">
-                    Played: <b style={{ color: label ? GRADES[label] : undefined }}>{r.san(n)}</b>
-                  </span>
-                </>
-              )}
-              <span className="gap" />
-              <Popular ply={r.branch ?? r.positions[start]} games={games} />
-              <button className="quiet small" aria-expanded={details} aria-pressed={details} onClick={() => setDetails(!details)}>
-                Engine details
-              </button>
-            </div>
-            {details && (
-              <p className="info">
-                {r.settings}
-                {source && (
-                  <>
-                    {`\nDepth ${source.depth}   ${sanLine(r.branch ?? r.positions[start], source.pv)}`}
-                    {`\nWhite wins/draws/losses per 1000   ${source.wdl.join(' / ')}`}
-                    {n && played && !r.branch ? `\nPlayed ${display(played)} · depth ${played.depth}` : ''}
-                  </>
+                {details && !r.branch && !!source?.pv.length && (
+                  <button onClick={() => vary(start, follow(r.positions[start], source.pv).ply)}>Explore engine line</button>
                 )}
-              </p>
-            )}
-            {details && !r.branch && !!source?.pv.length && (
-              <button onClick={() => vary(start, follow(r.positions[start], source.pv).ply)}>Explore engine line</button>
-            )}
-          </section>
-          <section className="card moves-card">
-            <div className="row bar">
-              <h2>Move list</h2>
-              <span className="gap" />
-              <span className="muted mono">
-                {n} / {last} plies{checked && ` · ${checked}`}
-              </span>
-            </div>
-            <Moves review={r} onSelect={select} />
-            <Totals review={r} onSelect={seek} />
-          </section>
+              </section>
+              <section className="card moves-card">
+                <div className="row bar">
+                  <h2>Move list</h2>
+                  <span className="gap" />
+                  <span className="muted mono">
+                    {n} / {last} plies{checked && ` · ${checked}`}
+                  </span>
+                </div>
+                <Moves review={r} onSelect={select} />
+              </section>
+            </>
+          )}
         </div>
       </div>
     </main>
@@ -500,42 +529,6 @@ function Player({ name, rating, color, seconds, result }: PlayerProps) {
       <span className="gap" />
       <span className="muted mono side">{NAME[color]}</span>
       <span className="chip time">{seconds === null ? '–:––' : `${pad(seconds / 60)}:${pad(seconds % 60)}`}</span>
-    </div>
-  );
-}
-
-function Totals({ review: r, onSelect }: { review: Review; onSelect: (n: number) => void }) {
-  const lines = (['white', 'black'] as const).map((color) => {
-    const labels = [...r.labels].filter(([n]) => r.positions[n - 1].pos.turn === color).map(([, label]) => label);
-    const counts = (Object.keys(GRADES) as Grade[])
-      .map((grade) => [labels.filter((label) => label === grade).length, grade] as const)
-      .filter(([count]) => count);
-    return { color, text: counts.map(([count, grade]) => `${count} ${grade}`).join(' · ') };
-  });
-  const [swing] = [...r.verified]
-    .filter(([n]) => TURNS.has(r.labels.get(n)!) && !r.brilliant.has(n))
-    .map(([n, { best, played }]) => ({ n, size: Math.abs(expected(best, 'white') - expected(played, 'white')) }))
-    .sort((a, b) => b.size - a.size);
-  return (
-    <div className="totals-bar">
-      {r.labels.size > 0 && (
-        <dl className="totals">
-          {lines.map(({ color, text }) => (
-            <div key={color}>
-              <dt>{NAME[color]}</dt>
-              <dd>{text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {swing && (
-        <button className="swing" onClick={() => onSelect(swing.n)}>
-          <span>
-            Largest verified swing: <b className="played">{r.moves[swing.n]}</b> ({Math.round(swing.size * 100)}% expected score)
-          </span>
-          <Icon name="forward" className="teal" />
-        </button>
-      )}
     </div>
   );
 }

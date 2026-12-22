@@ -20,6 +20,7 @@ test('shows the most played move for the viewed position and variation', async (
   );
   await page.goto('/?player=Ann');
   await page.getByRole('button', { name: /Opponent0/ }).click();
+  await page.getByRole('button', { name: 'Start review' }).click();
 
   const card = page.getByRole('region', { name: 'Move review' });
   const button = card.getByRole('button', { name: 'Most played move' });
