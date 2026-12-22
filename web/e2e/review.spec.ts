@@ -72,7 +72,7 @@ test('replays, grades and compares a game', async ({ page }, info) => {
   // The better move and the grade show without pressing anything.
   const lines = page.locator('.cg-shapes line');
   const icon = page.locator('.grade-icon');
-  await expect(lines).toHaveCount(1);
+  await expect(lines).toHaveCount(2);
   await expect(icon).toHaveText('??');
   await expect(icon).toHaveAttribute('opacity', '1');
   await expect(page.locator('square.best-from:visible')).toHaveCount(1);
@@ -95,7 +95,7 @@ test('replays, grades and compares a game', async ({ page }, info) => {
   await expect(lines).toHaveCount(2);
   await expect(icon).toHaveCount(0);
   await page.keyboard.press('b');
-  await expect(lines).toHaveCount(1);
+  await expect(icon).toHaveCount(1);
 
   const plot = (await page.locator('.plot').boundingBox())!;
   await page.mouse.click(plot.x + plot.width - 9, plot.y + 20);
@@ -107,7 +107,7 @@ test('replays, grades and compares a game', async ({ page }, info) => {
 
   // A variation starts clean.
   await page.getByRole('button', { name: /3\.\.\. Nf6 Allows mate/ }).click();
-  await expect(lines).toHaveCount(1);
+  await expect(lines).toHaveCount(2);
   await drag(page, 'd2', 'd3', 'black');
   await expect(title(page)).toHaveText('Variation');
   await expect(lines).toHaveCount(0);
@@ -162,7 +162,7 @@ test('explains a bad PGN and can switch games mid-analysis', async ({ page }) =>
   await expect(page.getByRole('alert')).toHaveText(/Illegal move e5/);
   await open(page, GAME);
   await page.keyboard.press('ArrowRight');
-  await page.getByRole('button', { name: '← Library' }).click();
+  await page.getByRole('button', { name: 'Library' }).last().click();
   await page.getByRole('button', { name: 'Import PGN' }).click();
   await page.getByLabel('Or paste a PGN').fill('1. d4 d5 *');
   await page.getByRole('button', { name: 'Review game' }).click();
@@ -180,4 +180,33 @@ test('celebrates a sound sacrifice', async ({ page }) => {
   await expect(page.getByText('This gives up the queen on g8 to force mate in 2: 1... Rxg8 2. Nf7#.')).toBeVisible();
   await expect(page.locator('.cg-shapes line')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('brilliant.png') });
+});
+
+test('returns to the open game from its tab, and finishes analyzing it', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) => route.abort());
+  await page.goto('/');
+  const tabs = page.getByRole('navigation', { name: 'Screens' });
+  const reviewer = tabs.getByRole('button', { name: 'Reviewer' });
+  await expect(reviewer).toBeDisabled();
+  await open(page, GAME);
+  await expect(reviewer).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('ArrowRight');
+  await drag(page, 'g8', 'f6', 'black');
+  await tabs.getByRole('button', { name: 'Puzzles' }).click();
+  await expect(page.getByRole('heading', { name: 'Training Puzzles' })).toBeVisible();
+  // The review's shortcuts are off while it is away.
+  await page.keyboard.press('End');
+
+  await reviewer.click();
+  await expect(title(page)).toHaveText('Variation');
+  await expect(page.getByText('From ply 1 · 1... Nf6')).toBeVisible();
+  await complete(page);
+  await page.getByRole('button', { name: 'Return to game' }).click();
+  await expect(title(page)).toHaveText('1. e4');
+  await tabs.getByRole('button', { name: 'Library' }).click();
+  await reviewer.click();
+  await complete(page);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Import PGN' })).toBeVisible();
+  errors.length = 0;
 });

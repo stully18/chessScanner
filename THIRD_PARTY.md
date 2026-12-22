@@ -10,6 +10,7 @@ Versions are pinned in [web/package.json](web/package.json) and `web/package-loc
 - [chessops](https://github.com/niklasf/chessops) 0.15.2, GPL-3.0-or-later, with its dependency [@badrap/result](https://github.com/badrap/result) 0.3.1, MIT. Rules and PGN.
 - [chessground](https://github.com/lichess-org/chessground) (`@lichess-org/chessground` 10.5.0), GPL-3.0-or-later. The board, with its bundled Cburnett pieces by Colin M.L. Burnett.
 - [React](https://github.com/react/react) `react` and `react-dom` 19.3.1, with `scheduler` 0.28.0, MIT.
+- [Material Symbols](https://github.com/google/material-design-icons) by Google, Apache License 2.0. The icon outlines in `web/src/icons.tsx`, taken from `@material-symbols/svg-400` 0.51.0.
 - Geist, Geist Mono and Sora, SIL Open Font License 1.1. Each font's license is beside it in `web/public/fonts`.
 
 Serving the site distributes GPL code to visitors. Before promoting it, the owner must approve GPL-compatible terms, offer the matching corresponding source, including the engine build inputs, and keep the required notices. The built JavaScript does not currently carry the license notices of chessops, chessground, React or @badrap/result.

@@ -31,10 +31,18 @@ test('loads a bookmarked player, filters, and opens a game', async ({ page }) =>
   const filtered = games.filter((g: any) => g.white.username === player).length;
   await expect(rows).toHaveCount(filtered);
   await page.getByLabel('Color').selectOption('');
+  const summary = page.getByRole('region', { name: 'Summary of the games shown' }).locator('.figure');
+  await expect(summary.first()).toHaveText('2');
+  await page.getByLabel('Opponent').fill('TITI');
+  await expect(rows).toHaveCount(1);
+  await expect(summary).toHaveText(['1', '1W · 0D · 0L']);
+  await page.getByLabel('Opponent').fill('nobody');
+  await expect(page.getByText('No loaded games match these filters.')).toBeVisible();
+  await page.getByLabel('Opponent').fill('');
 
   await page.getByRole('button', { name: /titiloumpaloumpa/ }).click();
   await expect(page.getByText('Rapid  10+0')).toBeVisible();
-  await expect(page.getByText(`● ${player}   478`)).toBeVisible();
+  await expect(page.locator('.account')).toHaveText(`${player}478`);
   await page.goBack();
   await expect(rows).toHaveCount(2);
 

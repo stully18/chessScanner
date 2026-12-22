@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { attempt, Lichess } from '../src/puzzles.ts';
+import { attempt, finished, Lichess, NEW_SESSION, record, restart, type Session, step } from '../src/puzzles.ts';
 
 const BACK_RANK = 'r5k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1';
 const body = (fen: unknown, solution: unknown, rating: unknown = 1500) => ({ puzzle: { fen, solution, rating } });
@@ -24,8 +24,8 @@ afterEach(() => void vi.useRealTimers());
 describe('puzzles', () => {
   it('asks for the daily or a random puzzle without custom headers', async () => {
     const { lichess, calls } = server(json(GOOD), json(GOOD));
-    expect(await lichess.puzzle(null)).toMatchObject({ title: 'Daily puzzle · Rating 1500', side: 'white', index: 0 });
-    expect((await lichess.puzzle('Hardest')).title).toBe('Random puzzle · Hardest · Rating 1500');
+    expect(await lichess.puzzle(null)).toMatchObject({ difficulty: null, rating: 1500, side: 'white', index: 0 });
+    expect((await lichess.puzzle('Hardest')).difficulty).toBe('Hardest');
     expect(calls.map(({ url }) => url)).toEqual([
       'https://lichess.org/api/puzzle/daily',
       'https://lichess.org/api/puzzle/next?difficulty=hardest',
@@ -94,5 +94,36 @@ describe('puzzles', () => {
     await running;
     await expect(abandoned).rejects.toThrow();
     expect(calls).toBe(1);
+  });
+});
+
+describe('solutions and sessions', () => {
+  it('steps through the solution and starts over', async () => {
+    const puzzle = await server(json(GOOD)).lichess.puzzle(null);
+    const end = step(step(step(puzzle)));
+    expect([puzzle, step(puzzle), end].map(finished)).toEqual([false, false, true]);
+    expect(end.ply.pos.isCheckmate()).toBe(true);
+    expect(restart(end)).toEqual(puzzle);
+  });
+
+  it('names the first theme that says something', async () => {
+    const themed = (themes: unknown) => json({ puzzle: { ...GOOD.puzzle, themes } });
+    const { lichess } = server(themed(['middlegame', 'short', 'backRankMate', 'mateIn2']), themed(['mateIn2']), themed(['short']), themed(7));
+    const names = [];
+    for (let i = 0; i < 4; i++) names.push((await lichess.puzzle(null)).theme);
+    expect(names).toEqual(['Back rank mate', 'Mate in 2', undefined, undefined]);
+  });
+
+  it('counts each puzzle once, and only clean solves for streak and accuracy', () => {
+    const play = (...events: [string, Parameters<typeof record>[2]][]) => {
+      const { solved, tried, clean, streak } = events.reduce<Session>((s, [id, event]) => record(s, id, event), NEW_SESSION);
+      return [solved, tried, clean, streak];
+    };
+    expect(play(['a', 'solved'], ['b', 'solved'])).toEqual([2, 2, 2, 2]);
+    expect(play(['a', 'solved'], ['a', 'solved'], ['a', 'miss'])).toEqual([1, 1, 1, 1]);
+    // Solved after a wrong move or a hint.
+    expect(play(['a', 'solved'], ['b', 'miss'], ['b', 'miss'], ['b', 'solved'])).toEqual([2, 2, 1, 0]);
+    // Retried after seeing the solution.
+    expect(play(['a', 'miss'], ['a', 'shown'], ['a', 'solved'], ['b', 'solved'])).toEqual([1, 2, 1, 1]);
   });
 });

@@ -1,5 +1,5 @@
 import { others, sacrifice, sound, special } from './brilliant.ts';
-import { classify, type Pair, type Ply, type Score, terminal, TURNS } from './review.ts';
+import { classify, type Pair, type Ply, type Review, type Score, terminal, TURNS } from './review.ts';
 
 /** A running UCI engine. The browser uses a Web Worker, scripts can use a native process. */
 export interface Transport {
@@ -167,9 +167,10 @@ export class Engine {
     return rest.length > 0 && special(pair.played, await this.search(before, DEEPER_MS, rest), before);
   }
 
-  async run(positions: Ply[]): Promise<void> {
-    const pending = new Set(positions.keys());
-    const scores: Score[] = [];
+  /** Analyzes every position. Skips what `known` already holds from an earlier run of the same game. */
+  async run(positions: Ply[], known?: Pick<Review, 'scores' | 'verified'>): Promise<void> {
+    const scores = positions.map((_, n) => known?.scores.get(n)) as Score[];
+    const pending = new Set([...positions.keys()].filter((n) => !scores[n]));
     let candidates: Set<number> | null = null;
     try {
       while (!this.stopped) {
@@ -185,6 +186,7 @@ export class Engine {
         } else {
           candidates ??= new Set(
             [...positions.keys()].slice(1).filter((n) => {
+              if (known?.verified.has(n)) return false;
               const [best, played] = [scores[n - 1], scores[n]];
               const { pos } = positions[n - 1];
               return (

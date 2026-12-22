@@ -4,13 +4,14 @@ A free game reviewer for standard chess, powered by Stockfish on your own comput
 
 ## Use the website
 
-- Enter a Chess.com username and choose **Load games** to list recent public games. Filter by date, result, color or time class, load older months, or save a month as PGN. Select a game to review it.
+- Enter a Chess.com username and choose **Load games** to list recent public games. Filter by opponent, date, result, color or time class, load older months, or save a month as PGN. Select a game to review it.
 - Or choose **Import PGN** to open a file or paste text, then pick the game and your side.
 - Left and Right step through half-moves. Ctrl+Left and Ctrl+Right jump between turning points by either player. Home and End go to the first and last positions. F flips the board. Drag or click a piece to try a variation, then return to the game.
-- After each move, the board colors the move by its grade and adds an icon, which stays faded until the deeper check confirms a turning point. When Stockfish preferred another move, a teal arrow shows it. B shows both moves on the board before the move.
+- After each move, the board colors the move by its grade and adds an icon, which stays faded until the deeper check confirms a turning point. When Stockfish preferred another move, a teal arrow shows it next to a dashed red arrow for the move played. B shows the board before the move.
 - For inaccuracies, mistakes and blunders, the review says why when the engine line proves it, such as a lost piece or a forced mate. Otherwise it shows the line Stockfish expects. It names forks, pins, skewers, discovered attacks and trapped pieces, and says what good moves do, such as stopping a threat. **Brilliant** is rare: a sound piece sacrifice that clearly beats the best alternative when there was no easy win. **Show why** and **Show better line** play the moves on the board.
 - Scores are White-positive. **Export PGN** saves the original game. Reviews and variations are lost when you close or reload the page.
-- **Training Puzzles** come from Lichess. **Most played move** in a review counts only the games you have loaded.
+- The **Reviewer** tab returns to the last game you opened, at the same move.
+- **Puzzles** come from Lichess: the daily one, or random ones by difficulty. **Hint** highlights the piece to move, **Show solution** plays the rest of the line and **Retry** starts over. The session card resets when you reload, and its streak and accuracy count only puzzles solved with no wrong move, hint or solution. **Most played move** in a review counts only the games you have loaded.
 
 Your games are analyzed in the browser and are not uploaded. The site asks Chess.com for public archives and Lichess for puzzles.
 

@@ -94,3 +94,34 @@ it('emits nothing after it is stopped', async () => {
   await engine.run(positions);
   expect(order(events)).toEqual([0]);
 });
+
+it('searches only what a reopened review is missing', async () => {
+  const reopened = new Review(parse('1. e4 e5 2. Nf3 *')[0], 'white');
+  const first = await review(fake(() => false).open);
+  for (const event of first) {
+    if (event.kind === 'score') reopened.score(event.ply, event.score);
+  }
+  const all = fake(() => false);
+  const events: EngineEvent[] = [];
+  const run = (engine: { open: () => Transport }) =>
+    new Promise<void>((resolve) => {
+      const again = new Engine(
+        engine.open,
+        (event) => {
+          events.push(event);
+          if (event.kind === 'complete') {
+            again.stop();
+            resolve();
+          }
+        },
+        { threads: 1, hashMb: 16 },
+      );
+      void again.run(reopened.positions, reopened);
+    });
+  await run(all);
+  expect(all.log).toEqual([]);
+  reopened.scores.delete(2);
+  await run(fake(() => false));
+  expect(events.map((event) => event.kind)).toEqual(['complete', 'settings', 'score', 'complete']);
+  expect(order(events)).toEqual([2]);
+});

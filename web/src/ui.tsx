@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 
+import { Icon, type IconName } from './icons.tsx';
 import type { Grade } from './review.ts';
 
 export const GRADES: Record<Grade, string> = {
-  Brilliant: '#A78BFA',
+  Brilliant: '#22D3EE',
   Best: '#34D399',
   Good: '#86EFAC',
   Inaccuracy: '#FBBF24',
@@ -11,7 +12,7 @@ export const GRADES: Record<Grade, string> = {
   Blunder: '#F87171',
   'Allows mate': '#F87171',
   'Missed mate': '#FB923C',
-  'Found mate': '#22D3EE',
+  'Found mate': '#A78BFA',
 };
 
 const text = (glyphs: string) =>
@@ -30,45 +31,78 @@ export const ICONS: Record<Grade, string> = {
   'Found mate': text('#'),
 };
 
-export function Badge({ children, color }: { children: ReactNode; color: string }) {
+interface BadgeProps {
+  children: ReactNode;
+  color: string;
+  /** Adds the grade's board icon before the text. */
+  grade?: Grade;
+}
+
+export function Badge({ children, color, grade }: BadgeProps) {
   return (
     <span className="badge" style={{ background: color }}>
+      {grade && <svg viewBox="66 2 32 32" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[grade] }} />}
       {children}
     </span>
   );
 }
 
+export type Screen = 'library' | 'reviewer' | 'puzzles';
+
+export interface Account {
+  name: string;
+  rating?: string;
+}
+
+const TABS: [Screen, string, IconName][] = [
+  ['library', 'Library', 'library'],
+  ['reviewer', 'Reviewer', 'reviewer'],
+  ['puzzles', 'Puzzles', 'puzzle'],
+];
+
 interface ShellProps {
-  account?: string;
-  onBack?: () => void;
-  training?: boolean;
+  screen: Screen;
+  account?: Account;
+  /** Whether a game has been opened, so there is something to review. */
+  opened: boolean;
+  onSelect: (screen: Screen) => void;
   children: ReactNode;
 }
 
-/** The page frame. `onBack` is set while a game or the training puzzles are open. */
-export function Shell({ account, onBack, training, children }: ShellProps) {
-  const reviewing = !!onBack && !training;
+/** The page frame, shared by every screen. */
+export function Shell({ screen, account, opened, onSelect, children }: ShellProps) {
   return (
     <div className="shell">
-      <header>
-        <span className="logo" aria-hidden="true">
-          ♞
-        </span>
-        <span className="heading">chessScanner</span>
-        <nav>
-          <button className={onBack ? 'tab' : 'tab active'} aria-current={onBack ? undefined : 'page'} onClick={onBack}>
-            Library
-          </button>
-          <button
-            className={reviewing ? 'tab active' : 'tab'}
-            aria-current={reviewing ? 'page' : undefined}
-            disabled={!reviewing}
-            title={reviewing ? undefined : 'Open a game to review it'}
-          >
-            Reviewer
-          </button>
-        </nav>
-        {account && <span className="account">● {account}</span>}
+      <header className="top">
+        <div>
+          <span className="logo">
+            <Icon name="knight" />
+          </span>
+          <span className="heading">chessScanner</span>
+          <nav className="segments" aria-label="Screens">
+            {TABS.map(([id, label, icon]) => {
+              const locked = id === 'reviewer' && !opened;
+              return (
+                <button
+                  key={id}
+                  aria-current={id === screen ? 'page' : undefined}
+                  disabled={locked}
+                  title={locked ? 'Open a game to review it' : undefined}
+                  onClick={() => id !== screen && onSelect(id)}
+                >
+                  <Icon name={icon} />
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+          {account && (
+            <span className="account">
+              <span className="name">{account.name}</span>
+              {account.rating && <span className="rating">{account.rating}</span>}
+            </span>
+          )}
+        </div>
       </header>
       {children}
     </div>
@@ -83,3 +117,6 @@ export function saveFile(name: string, content: BlobPart) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** Whether the visitor asked their system for less motion. */
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

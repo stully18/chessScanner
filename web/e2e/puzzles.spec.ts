@@ -1,8 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 
 const headers = { 'access-control-allow-origin': '*' };
-const puzzle = (fen: string, solution: string[]) => ({ headers, json: { puzzle: { fen, solution, rating: 1500 } } });
-const BACK_RANK = puzzle('r5k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1', ['e2e8', 'a8e8', 'e1e8']);
+const puzzle = (fen: string, solution: string[], themes: string[] = []) => ({
+  headers,
+  json: { puzzle: { id: fen.slice(0, 5), fen, solution, rating: 1500, themes } },
+});
+const BACK_RANK = puzzle('r5k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1', ['e2e8', 'a8e8', 'e1e8'], ['short', 'backRankMate']);
 const PROMOTION = puzzle('k7/8/8/8/8/8/7p/K7 b - - 0 1', ['h2h1n']);
 
 const errors: string[] = [];
@@ -14,11 +17,13 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 async function open(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Training Puzzles' }).click();
+  await page.getByRole('button', { name: 'Puzzles' }).click();
 }
-const turn = (page: Page) => page.getByRole('heading', { level: 2 });
+const turn = (page: Page) => page.getByRole('region', { name: 'Puzzle board' }).getByRole('heading');
+const card = (page: Page) => page.getByRole('region', { name: 'Puzzle', exact: true });
+const title = (page: Page) => card(page).getByRole('heading');
 const status = (page: Page) => page.getByRole('status');
-const daily = (page: Page) => page.getByRole('button', { name: 'Play daily puzzle' });
+const daily = (page: Page) => page.getByRole('button', { name: 'Daily' });
 
 /** Clicks one square and then another, from White's or Black's side. */
 async function move(page: Page, from: string, to: string, bottom: 'white' | 'black' = 'white') {
@@ -41,20 +46,21 @@ async function squareOf(page: Page, name: string, tag = 'piece') {
 test('solves a puzzle, after a wrong move that snaps back', async ({ page }) => {
   await page.route('https://lichess.org/**', (route) => route.fulfill(BACK_RANK));
   await open(page);
-  await daily(page).click();
-  await expect(status(page)).toHaveText('Daily puzzle · Rating 1500');
+  // The daily puzzle loads by itself.
   await expect(turn(page)).toHaveText('White to move');
+  await expect(page.getByText('Rating 1500')).toBeVisible();
+  await expect(page.getByText('Daily puzzle')).toBeVisible();
 
   await move(page, 'e2', 'e7');
   await expect(status(page)).toHaveText('Incorrect move. Try again.');
   await expect.poll(() => squareOf(page, 'white.queen')).toEqual([4, 6]);
 
   await move(page, 'e2', 'e8');
-  await expect(status(page)).toHaveText('Daily puzzle · Rating 1500 · Correct. Find the next move.');
+  await expect(status(page)).toHaveText('Correct. Find the next move.');
   await expect.poll(() => squareOf(page, 'black.rook')).toEqual([4, 0]);
   await move(page, 'e1', 'e8');
-  await expect(status(page)).toHaveText('Daily puzzle · Rating 1500 · Solved!');
-  await expect(turn(page)).toHaveText('Solved! You played White.');
+  await expect(title(page)).toHaveText('Solved!');
+  await expect(turn(page)).toHaveText('You played White');
 });
 
 test('highlights the piece to move when asked for a hint', async ({ page }) => {
@@ -64,8 +70,6 @@ test('highlights the piece to move when asked for a hint', async ({ page }) => {
   await open(page);
   const hint = page.getByRole('button', { name: 'Hint' });
   const lit = page.locator('cg-board square.best-from:visible');
-  await expect(hint).toHaveCount(0);
-  await daily(page).click();
   await expect(hint).toBeEnabled();
   await expect(lit).toHaveCount(0);
 
@@ -84,11 +88,11 @@ test('highlights the piece to move when asked for a hint', async ({ page }) => {
   await expect(status(page)).toHaveText('Hint: move the rook on e1.');
   await expect.poll(() => squareOf(page, 'best-from', 'square')).toEqual([4, 7]);
   await move(page, 'e1', 'e8');
-  await expect(turn(page)).toHaveText('Solved! You played White.');
+  await expect(turn(page)).toHaveText('You played White');
   await expect(hint).toHaveCount(0);
   await expect(lit).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Play random puzzle' }).click();
+  await page.getByRole('button', { name: 'Next puzzle' }).click();
   await expect(turn(page)).toHaveText('Black to move');
   await expect(lit).toHaveCount(0);
   await hint.click();
@@ -103,10 +107,12 @@ test('seats Black at the bottom and takes only the right promotion', async ({ pa
     return route.fulfill(PROMOTION);
   });
   await open(page);
-  await page.getByLabel('Random puzzle difficulty').selectOption('Easiest');
-  await page.getByRole('button', { name: 'Play random puzzle' }).click();
   await expect(turn(page)).toHaveText('Black to move');
-  expect(asked).toEqual(['https://lichess.org/api/puzzle/next?difficulty=easiest']);
+  await page.getByLabel('Random puzzle difficulty').selectOption('Easiest');
+  await page.getByRole('button', { name: 'Next puzzle' }).click();
+  await expect(page.getByText('Random · Easiest')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Random' })).toHaveAttribute('aria-pressed', 'true');
+  expect(asked).toEqual(['daily', 'next?difficulty=easiest'].map((path) => `https://lichess.org/api/puzzle/${path}`));
   await expect(page.locator('.squares .cg-wrap')).toHaveClass(/orientation-black/);
 
   await move(page, 'h2', 'h1', 'black');
@@ -116,7 +122,7 @@ test('seats Black at the bottom and takes only the right promotion', async ({ pa
   await expect(page.locator('cg-board piece.black.pawn')).toHaveCount(1);
   await move(page, 'h2', 'h1', 'black');
   await page.getByRole('button', { name: 'knight' }).click();
-  await expect(turn(page)).toHaveText('Solved! You played Black.');
+  await expect(turn(page)).toHaveText('You played Black');
 });
 
 test('keeps the puzzle through a bad response, and stops asking when limited', async ({ page }) => {
@@ -124,7 +130,6 @@ test('keeps the puzzle through a bad response, and stops asking when limited', a
   const replies = [BACK_RANK, { headers, json: { puzzle: {} } }, { headers, status: 429 }];
   await page.route('https://lichess.org/**', (route) => route.fulfill(replies[requests++]));
   await open(page);
-  await daily(page).click();
   await expect(turn(page)).toHaveText('White to move');
   await daily(page).click();
   await expect(status(page)).toHaveText('Could not load a puzzle from Lichess. Try again.');
@@ -145,13 +150,71 @@ test('disables the buttons while loading and ignores a reply after leaving', asy
     await route.fulfill(BACK_RANK).catch(() => {});
   });
   await open(page);
-  await daily(page).click();
   await expect(daily(page)).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Play random puzzle' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Next puzzle' })).toBeDisabled();
   await page.goBack();
   await expect(page.getByRole('button', { name: 'Import PGN' })).toBeVisible();
-  release();
-  await page.getByRole('button', { name: 'Training Puzzles' }).click();
-  await expect(status(page)).toHaveText(/^Play today’s puzzle/);
   await expect(page.locator('cg-board')).toHaveCount(0);
+  release();
+  await page.getByRole('button', { name: 'Puzzles' }).click();
+  await expect(turn(page)).toHaveText('White to move');
+});
+
+/** Solved, streak and accuracy. */
+const session = (page: Page) => page.getByRole('region', { name: 'This session' }).locator('dd');
+
+test('plays the solution, retries, and counts the session', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) =>
+    route.fulfill(route.request().url().endsWith('daily') ? BACK_RANK : PROMOTION),
+  );
+  await open(page);
+  const retry = page.getByRole('button', { name: 'Retry' });
+  const solution = page.getByRole('button', { name: 'Show solution' });
+  await expect(session(page)).toHaveText(['0', '0', '—']);
+  await expect(retry).toBeDisabled();
+  await expect(page.getByText('Back rank mate')).toHaveCount(0);
+
+  await solution.click();
+  await expect(solution).toHaveCount(0);
+  await expect(title(page)).toHaveText('Solution');
+  await expect(page.getByText('Back rank mate')).toBeVisible();
+  await expect.poll(() => squareOf(page, 'white.rook')).toEqual([4, 0]);
+  await expect(session(page)).toHaveText(['0', '0', '0%']);
+
+  // Solving it after seeing the answer doesn't count.
+  await retry.click();
+  await expect(turn(page)).toHaveText('White to move');
+  await expect.poll(() => squareOf(page, 'white.queen')).toEqual([4, 6]);
+  await move(page, 'e2', 'e8');
+  await expect(status(page)).toHaveText(/Correct/);
+  await expect.poll(() => squareOf(page, 'black.rook')).toEqual([4, 0]);
+  await move(page, 'e1', 'e8');
+  await expect(title(page)).toHaveText('Solved!');
+  await expect(session(page)).toHaveText(['0', '0', '0%']);
+
+  await page.getByRole('button', { name: 'Next puzzle' }).click();
+  await expect(turn(page)).toHaveText('Black to move');
+  await move(page, 'h2', 'h1', 'black');
+  await page.getByRole('button', { name: 'knight' }).click();
+  await expect(title(page)).toHaveText('Solved!');
+  await expect(session(page)).toHaveText(['1', '1', '50%']);
+
+  // The counts and the puzzle outlast a visit to the library.
+  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Puzzles' }).click();
+  await expect(title(page)).toHaveText('Solved!');
+  await expect(session(page)).toHaveText(['1', '1', '50%']);
+});
+
+test('drops a playing solution when another puzzle loads', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) =>
+    route.fulfill(route.request().url().endsWith('daily') ? BACK_RANK : PROMOTION),
+  );
+  await open(page);
+  await page.getByRole('button', { name: 'Show solution' }).click();
+  await page.getByRole('button', { name: 'Next puzzle' }).click();
+  await expect(turn(page)).toHaveText('Black to move');
+  await page.waitForTimeout(1200);
+  await expect(turn(page)).toHaveText('Black to move');
+  await expect(title(page)).toHaveText('Find the best move');
 });

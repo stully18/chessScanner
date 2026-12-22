@@ -13,9 +13,16 @@ const LIMITED = 'Lichess is limiting requests. Try again in a minute.';
 const FAILED = 'Could not load a puzzle from Lichess. Try again.';
 
 export interface Puzzle {
-  title: string;
+  id: string;
+  /** What was asked for. Null for the daily puzzle. */
+  difficulty: Difficulty | null;
+  rating: number;
+  /** What the puzzle trains, such as "Fork", if Lichess says. It gives the answer away. */
+  theme?: string;
   /** The player's color. */
   side: Color;
+  /** The position it opens with. */
+  start: Ply;
   ply: Ply;
   /** Every move of the line, the player's and the opponent's, in standard UCI. */
   solution: string[];
@@ -36,27 +43,87 @@ function advance(ply: Ply, uci: string): Ply {
   };
 }
 
+/** Lichess themes that describe the game or the length of the line, not the idea. */
+const GENERIC = new Set(
+  `advantage crushing equality long short veryLong oneMove opening middlegame endgame master masterVsMaster superGM mate mix`.split(' '),
+);
+
+/** Turns the first telling theme, such as "mateIn2", into words. */
+function theme(themes: unknown): string | undefined {
+  if (!Array.isArray(themes)) return;
+  const found = themes.find((name) => typeof name === 'string' && !GENERIC.has(name));
+  const words = found?.replace(/([a-z])([A-Z\d])/g, '$1 $2').toLowerCase();
+  return words && words[0].toUpperCase() + words.slice(1);
+}
+
 /** Throws unless the response holds a position and a legal line from it. */
-function decode(data: unknown, title: string): Puzzle {
-  const { fen, solution, rating } = (data as { puzzle: Record<string, unknown> }).puzzle;
+function decode(data: unknown, difficulty: Difficulty | null): Puzzle {
+  const { id, fen, solution, rating, themes } = (data as { puzzle: Record<string, unknown> }).puzzle;
   if (typeof fen !== 'string' || !Array.isArray(solution) || !solution.length || !Number.isInteger(rating)) {
     throw new Error('Malformed puzzle.');
   }
   const ply = first(Chess.fromSetup(parseFen(fen).unwrap()).unwrap());
   let end = ply;
   for (const uci of solution) end = advance(end, String(uci));
-  return { title: `${title} · Rating ${rating}`, side: ply.pos.turn, ply, solution: end.moves, index: 0 };
+  return {
+    id: typeof id === 'string' ? id : fen,
+    difficulty,
+    rating: rating as number,
+    theme: theme(themes),
+    side: ply.pos.turn,
+    start: ply,
+    ply,
+    solution: end.moves,
+    index: 0,
+  };
 }
+
+/** The puzzle after the next move of its solution. */
+export function step(puzzle: Puzzle): Puzzle {
+  return { ...puzzle, ply: advance(puzzle.ply, puzzle.solution[puzzle.index]), index: puzzle.index + 1 };
+}
+
+export const restart = (puzzle: Puzzle): Puzzle => ({ ...puzzle, ply: puzzle.start, index: 0 });
+export const finished = ({ index, solution }: Puzzle) => index === solution.length;
 
 /** The puzzle after the player's move and the opponent's reply, or null if the move is wrong. */
 export function attempt(puzzle: Puzzle, uci: string): Puzzle | null {
-  const { ply, solution } = puzzle;
-  let { index } = puzzle;
+  const { ply, solution, index } = puzzle;
   const move = fromUci(ply.pos, uci);
   if (!move || toUci(ply.pos, move) !== solution[index]) return null;
-  let next = advance(ply, solution[index++]);
-  if (index < solution.length) next = advance(next, solution[index++]);
-  return { ...puzzle, ply: next, index };
+  const next = step(puzzle);
+  return finished(next) ? next : step(next);
+}
+
+/** Puzzle results since the site was opened. */
+export interface Session {
+  /** Puzzles the player finished, with or without help on the way. */
+  solved: number;
+  /** Puzzles solved, or missed at least once. */
+  tried: number;
+  /** Solved with no wrong move, hint or solution. */
+  clean: number;
+  /** Clean solves in a row. */
+  streak: number;
+  /** Puzzles already counted. A closed one can't change the counts anymore. */
+  seen: ReadonlyMap<string, 'missed' | 'closed'>;
+}
+
+export const NEW_SESSION: Session = { solved: 0, tried: 0, clean: 0, streak: 0, seen: new Map() };
+
+/** Counts a puzzle once: a `miss` is a wrong move or a hint, and `shown` means its solution was played. */
+export function record(session: Session, id: string, event: 'miss' | 'shown' | 'solved'): Session {
+  const before = session.seen.get(id);
+  if (before === 'closed' || (before && event === 'miss')) return session;
+  const solved = Number(event === 'solved');
+  const fresh = !before;
+  return {
+    solved: session.solved + solved,
+    tried: session.tried + Number(fresh),
+    clean: session.clean + (fresh ? solved : 0),
+    streak: fresh ? (solved ? session.streak + 1 : 0) : session.streak,
+    seen: new Map(session.seen).set(id, event === 'miss' ? 'missed' : 'closed'),
+  };
 }
 
 export class Lichess {
@@ -98,7 +165,7 @@ export class Lichess {
     }
     try {
       if (!response.ok) throw new Error();
-      return decode(await response.json(), difficulty ? `Random puzzle · ${difficulty}` : 'Daily puzzle');
+      return decode(await response.json(), difficulty);
     } catch {
       throw new Error(FAILED);
     }

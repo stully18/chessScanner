@@ -8,7 +8,7 @@ import type { Color, Role } from 'chessops/types';
 import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
-import { type Grade, type Ply, terminal } from './review.ts';
+import { expected, type Grade, type Ply, type Score, terminal } from './review.ts';
 import { GRADES, ICONS } from './ui.tsx';
 
 export interface Arrow {
@@ -24,8 +24,8 @@ interface Props {
   grade?: { label: Grade; provisional: boolean };
   /** A square to highlight without saying where its piece goes. */
   hint?: Key;
-  /** White's expected score, from 0 to 1. Without it there is no evaluation bar. */
-  white?: number;
+  /** Fills the evaluation bar. Null while it is unknown. Without it there is no bar. */
+  score?: Score | null;
   animate: boolean;
   disabled?: boolean;
   /** Returning false rejects the move, and the piece goes back. */
@@ -52,7 +52,7 @@ const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>):
   },
 });
 
-export function Board({ ply, bottom, arrows, grade, hint, white, animate, disabled, onMove }: Props) {
+export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const board = useRef<Api | null>(null);
   const [promotion, setPromotion] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export function Board({ ply, bottom, arrows, grade, hint, white, animate, disabl
         enabled: false,
         brushes: {
           green: brush('#14B8A6'),
-          red: brush('#F87171'),
+          red: { ...brush('#F87171'), lineWidth: 8 },
           blue: brush('#14B8A6'),
           yellow: brush('#FBBF24'),
         },
@@ -125,12 +125,8 @@ export function Board({ ply, bottom, arrows, grade, hint, white, animate, disabl
 
   return (
     <div className="board-area">
-      <div className="board">
-        {white !== undefined && (
-          <div className="eval" role="img" aria-label={`White's expected score ${Math.round(white * 100)}%`}>
-            <div style={{ height: `${white * 100}%`, [bottom === 'white' ? 'bottom' : 'top']: 0 }} />
-          </div>
-        )}
+      <div className={score === undefined ? 'board' : 'board scored'}>
+        {score !== undefined && <Evaluation score={score} bottom={bottom} />}
         <div className="squares" style={{ '--grade': grade && GRADES[grade.label] }}>
           <div ref={box} />
           {promotion && (
@@ -153,6 +149,26 @@ export function Board({ ply, bottom, arrows, grade, hint, white, animate, disabl
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The score in the few characters that fit on the bar. */
+function brief({ cp, mate, result }: Score): string {
+  if (result) return result === '1/2-1/2' ? '½' : result;
+  if (mate !== null) return `M${Math.abs(mate)}`;
+  const pawns = Math.abs(cp!) / 100;
+  return (cp! < 0 ? '−' : '+') + (pawns < 9.95 ? pawns.toFixed(1) : Math.round(pawns));
+}
+
+function Evaluation({ score, bottom }: { score: Score | null; bottom: Color }) {
+  const white = score ? expected(score, 'white') : 0.5;
+  // The number sits at the end of the side that is ahead, where the bar is widest behind it.
+  const ahead = white >= 0.5 ? 'white' : 'black';
+  return (
+    <div className="eval" role="img" aria-label={`White's expected score ${Math.round(white * 100)}%`}>
+      <div style={{ height: `${white * 100}%`, [bottom === 'white' ? 'bottom' : 'top']: 0 }} />
+      {score && <span className={ahead} style={{ [bottom === ahead ? 'bottom' : 'top']: 4 }}>{brief(score)}</span>}
     </div>
   );
 }

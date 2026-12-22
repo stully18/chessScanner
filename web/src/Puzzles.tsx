@@ -3,39 +3,80 @@ import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
 import { Board } from './Board.tsx';
-import { attempt, DIFFICULTIES, type Difficulty, Lichess, type Puzzle } from './puzzles.ts';
-import { Shell } from './ui.tsx';
+import { Icon } from './icons.tsx';
+import {
+  attempt,
+  DIFFICULTIES,
+  type Difficulty,
+  finished,
+  Lichess,
+  NEW_SESSION,
+  type Puzzle,
+  record,
+  restart,
+  step,
+} from './puzzles.ts';
+import { still } from './ui.tsx';
 
-// Shared, so the cooldown outlasts the screen.
+/** Time between moves while the solution plays. */
+const STEP_MS = 900;
+
+// These outlast the screen: the cooldown, the session's counts, and the puzzle to return to.
 const lichess = new Lichess();
+let session = NEW_SESSION;
+let kept: { puzzle: Puzzle; shown: boolean } | null = null;
 
-export function Puzzles({ onBack }: { onBack: () => void }) {
-  const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
-  const [difficulty, setDifficulty] = useState<Difficulty>('Normal');
+export function Puzzles() {
+  const [puzzle, setPuzzle] = useState<Puzzle | null>(() => kept && (kept.shown ? restart(kept.puzzle) : kept.puzzle));
+  const [difficulty, setDifficulty] = useState<Difficulty>(puzzle?.difficulty ?? 'Normal');
+  /** The kind of puzzle being loaded. */
+  const [wanted, setWanted] = useState<Difficulty | null>(puzzle?.difficulty ?? null);
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState('Play today’s puzzle or choose a difficulty for a random one.');
+  const [status, setStatus] = useState('');
   /** Counts wrong moves since the last status change, to restart the flash. */
   const [wrong, setWrong] = useState(0);
   /** The puzzle a hint was asked for. Every correct move makes a new one, which clears the hint. */
   const [hinted, setHinted] = useState<Puzzle | null>(null);
+  /** Whether the solution is playing or has played. */
+  const [shown, setShown] = useState(false);
   const control = useRef<AbortController | null>(null);
-  useEffect(() => () => control.current?.abort(), []);
+  const playing = useRef(0);
+  useEffect(() => {
+    if (!puzzle) load(null);
+    return () => {
+      control.current?.abort();
+      clearTimeout(playing.current);
+    };
+  }, []);
+  useEffect(() => {
+    kept = puzzle && { puzzle, shown };
+  }, [puzzle, shown]);
 
   function report(message: string) {
     setWrong(0);
     setStatus(message);
   }
 
-  function load(wanted: Difficulty | null) {
+  /** Puts a puzzle on the board, ready to solve. */
+  function begin(next: Puzzle) {
+    clearTimeout(playing.current);
+    setPuzzle(next);
+    setShown(false);
+    setHinted(null);
+    report('');
+  }
+
+  function load(kind: Difficulty | null) {
+    control.current?.abort();
     const { signal } = (control.current = new AbortController());
+    setWanted(kind);
     setLoading(true);
     report('Loading puzzle…');
-    lichess.puzzle(wanted, signal).then(
+    lichess.puzzle(kind, signal).then(
       (loaded) => {
         if (signal.aborted) return;
         setLoading(false);
-        setPuzzle(loaded);
-        report(loaded.title);
+        begin(loaded);
       },
       (error: Error) => {
         if (signal.aborted) return;
@@ -45,80 +86,177 @@ export function Puzzles({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const solved = !!puzzle && puzzle.index === puzzle.solution.length;
-  // The player sits at the bottom: whoever was to move when the puzzle started.
-  const side = puzzle?.side;
-  const color = side === 'white' ? 'White' : 'Black';
+  function count(event: Parameters<typeof record>[2]) {
+    session = record(session, puzzle!.id, event);
+  }
 
-  const from = puzzle && !solved ? puzzle.solution[puzzle.index].slice(0, 2) : undefined;
+  const over = !!puzzle && finished(puzzle);
+  // The player sits at the bottom: whoever was to move when the puzzle started.
+  const color = puzzle?.side === 'black' ? 'Black' : 'White';
+  const from = puzzle && !over && !shown ? puzzle.solution[puzzle.index].slice(0, 2) : undefined;
   const hint = hinted === puzzle ? from : undefined;
 
   function showHint() {
+    count('miss');
     setHinted(puzzle);
     report(`Hint: move the ${puzzle!.ply.pos.board.get(parseSquare(from!)!)!.role} on ${from}.`);
+  }
+
+  function showSolution() {
+    count('shown');
+    setShown(true);
+    report('');
+    const next = (current: Puzzle) => {
+      const moved = step(current);
+      setPuzzle(moved);
+      if (!finished(moved)) playing.current = window.setTimeout(next, STEP_MS, moved);
+    };
+    next(puzzle!);
   }
 
   function play(uci: string) {
     const next = attempt(puzzle!, uci);
     if (!next) {
+      count('miss');
       setWrong(wrong + 1);
       setStatus('Incorrect move. Try again.');
       return false;
     }
+    if (finished(next)) count('solved');
     setPuzzle(next);
-    report(`${next.title} · ${next.index === next.solution.length ? 'Solved!' : 'Correct. Find the next move.'}`);
+    report(finished(next) ? '' : 'Correct. Find the next move.');
   }
 
+  // While loading, the switch shows what is on its way.
+  const kind = loading || !puzzle ? wanted : puzzle.difficulty;
+  const title = !puzzle ? 'Training puzzle' : over ? (shown ? 'Solution' : 'Solved!') : 'Find the best move';
+  const advice = !puzzle
+    ? 'Puzzles come from Lichess and need an internet connection.'
+    : shown
+      ? over
+        ? 'That was the winning line. Retry to play it yourself.'
+        : 'Playing the solution…'
+      : over
+        ? `You found the winning line for ${color}.`
+        : `Move a piece on the board, or use Hint to see which one to move.`;
+
   return (
-    <Shell onBack={onBack} training>
-      <main className="workspace">
-        <div className="row wrap">
-          <button onClick={onBack}>← Library</button>
-          <h1>Training Puzzles</h1>
-          <span className="gap" />
-          <button disabled={loading} onClick={() => load(null)}>
-            Play daily puzzle
-          </button>
-        </div>
-        <div className="row wrap">
-          <label className="row">
-            Random puzzle difficulty
-            <select value={difficulty} onChange={(event) => setDifficulty(event.target.value as Difficulty)}>
-              {DIFFICULTIES.map((option) => (
-                <option key={option}>{option}</option>
-              ))}
-            </select>
-          </label>
-          <span className="gap" />
-          <button className="primary" disabled={loading} onClick={() => load(difficulty)}>
-            Play random puzzle
-          </button>
-        </div>
-        <h2>{!puzzle ? 'Find the best move' : solved ? `Solved! You played ${color}.` : `${color} to move`}</h2>
-        <p role="status">
-          <span key={wrong} className={wrong ? 'wrong' : undefined}>
-            {status}
-          </span>
-        </p>
-        {from && (
-          <div className="row">
-            <button disabled={loading || !!hint} onClick={showHint}>
-              Hint
-            </button>
-          </div>
-        )}
+    <main className="workspace training">
+      <div className="row wrap titlebar">
+        <h1>Training Puzzles</h1>
         {puzzle && (
-          <Board
-            ply={puzzle.ply}
-            bottom={puzzle.side}
-            arrows={[]}
-            hint={hint as Key | undefined}
-            animate={false}
-            disabled={loading || solved}
-            onMove={play}
-          />
+          <span className="badge source">
+            <Icon name={puzzle.difficulty ? 'shuffle' : 'today'} />
+            {puzzle.difficulty ? `Random · ${puzzle.difficulty}` : 'Daily puzzle'}
+          </span>
         )}
-      </main>
-    </Shell>
+        <span className="gap" />
+        <div className="segments" role="group" aria-label="Puzzle type">
+          <button aria-pressed={!kind} disabled={loading} onClick={() => load(null)}>
+            Daily
+          </button>
+          <button aria-pressed={!!kind} disabled={loading} onClick={() => load(difficulty)}>
+            Random
+          </button>
+        </div>
+        <label className="field">
+          Difficulty:
+          <select
+            aria-label="Random puzzle difficulty"
+            value={difficulty}
+            onChange={(event) => setDifficulty(event.target.value as Difficulty)}
+          >
+            {DIFFICULTIES.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+        <button className="primary" disabled={loading} title="Load a random puzzle" onClick={() => load(difficulty)}>
+          <Icon name="skip" /> Next puzzle
+        </button>
+      </div>
+      <div className="body puzzle">
+        <section className="card board-card" aria-label="Puzzle board">
+          <div className="row">
+            <span className={`dot ${color.toLowerCase()}`} aria-hidden="true" />
+            <h2>{!puzzle ? 'No puzzle loaded' : over ? `You played ${color}` : `${color} to move`}</h2>
+            <span className="gap" />
+            {puzzle && <span className="chip">Rating {puzzle.rating}</span>}
+          </div>
+          {puzzle ? (
+            <Board
+              ply={puzzle.ply}
+              bottom={puzzle.side}
+              arrows={[]}
+              hint={hint as Key | undefined}
+              animate={shown && !still()}
+              disabled={loading || over || shown}
+              onMove={play}
+            />
+          ) : (
+            <div className="board-area">
+              <div className="board blank" />
+            </div>
+          )}
+        </section>
+        <div className="panel">
+          <section className="card objective" aria-label="Puzzle">
+            <div className="row">
+              <h2>
+                <Icon name="think" className="teal" /> {title}
+              </h2>
+              <span className="gap" />
+              {over && puzzle.theme && <span className="theme">{puzzle.theme}</span>}
+            </div>
+            <p className="muted">{advice}</p>
+            <p role="status" className={status ? 'notice' : undefined}>
+              {status && (
+                <span key={wrong} className={wrong ? 'wrong' : undefined}>
+                  {status}
+                </span>
+              )}
+            </p>
+            {puzzle && (
+              <div className="row wrap footer">
+                {!over && !shown && (
+                  <>
+                    <button disabled={loading || !!hint} onClick={showHint}>
+                      <Icon name="hint" className="teal" /> Hint
+                    </button>
+                    <button disabled={loading} onClick={showSolution}>
+                      <Icon name="show" className="orange" /> Show solution
+                    </button>
+                  </>
+                )}
+                <button
+                  className="quiet"
+                  disabled={loading || (puzzle.index === 0 && !shown)}
+                  onClick={() => begin(restart(puzzle))}
+                >
+                  <Icon name="retry" /> Retry
+                </button>
+              </div>
+            )}
+          </section>
+          <section className="card" aria-label="This session">
+            <h2>This session</h2>
+            <dl className="session">
+              <div title="Puzzles you finished yourself">
+                <dt>Solved</dt>
+                <dd>{session.solved}</dd>
+              </div>
+              <div title="Solved in a row with no wrong move, hint or solution">
+                <dt>Streak</dt>
+                <dd>{session.streak}</dd>
+              </div>
+              <div title="Share of puzzles solved with no wrong move, hint or solution">
+                <dt>Accuracy</dt>
+                <dd>{session.tried ? `${Math.round((session.clean / session.tried) * 100)}%` : '—'}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      </div>
+    </main>
   );
 }

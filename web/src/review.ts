@@ -185,7 +185,11 @@ export class Review {
   brilliant = new Set<number>();
   labels = new Map<number, Grade>();
   branch: Ply | null = null;
+  /** The ply the variation starts from. */
+  origin = 0;
   branchScore: Score | null = null;
+  /** The engine's name and settings, once it has started. */
+  settings = '';
   /** Changes with the viewed line, so late variation scores can be dropped. */
   revision = 0;
 
@@ -229,7 +233,8 @@ export class Review {
     this.revision++;
   }
 
-  vary(branch: Ply) {
+  vary(branch: Ply, origin = this.origin) {
+    this.origin = origin;
     this.view(branch);
   }
 

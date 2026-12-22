@@ -5,6 +5,7 @@ import { Library } from './Library.tsx';
 import { Puzzles } from './Puzzles.tsx';
 import type { Review } from './review.ts';
 import { Reviewer } from './Reviewer.tsx';
+import { type Account, type Screen, Shell } from './ui.tsx';
 
 /** An opened game, with a way to read the games loaded in the library. */
 interface Opened {
@@ -12,26 +13,55 @@ interface Opened {
   games: () => ArchiveGame[];
 }
 
+/** The reviewing player, for games opened without loading a Chess.com account. */
+function seated({ game, side }: Review): Account | undefined {
+  const [name, rating] = side === 'white' ? ['White', 'WhiteElo'] : ['Black', 'BlackElo'];
+  const known = game.headers.get(name);
+  return known && known !== '?' ? { name: known, rating: game.headers.get(rating) } : undefined;
+}
+
 export function App() {
-  const [screen, setScreen] = useState<Opened | 'puzzles' | null>(null);
-  // An open game or the puzzles are a history entry, so the browser's Back button returns to the library.
+  const [screen, setScreen] = useState<Screen>('library');
+  // The last opened game stays, so its tab can return to it.
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [account, setAccount] = useState<Account>();
+  // Leaving the library adds one history entry, so the browser's Back button returns to it.
   useEffect(() => {
-    const close = () => setScreen(null);
+    const close = () => setScreen('library');
     addEventListener('popstate', close);
     return () => removeEventListener('popstate', close);
   }, []);
-  function show(next: Opened | 'puzzles') {
-    history.pushState(null, '');
+  useEffect(() => {
+    scrollTo(0, 0);
+  }, [screen]);
+  function show(next: Screen) {
+    if (next === 'library') {
+      history.back();
+      return;
+    }
+    if (screen === 'library') history.pushState(null, '');
     setScreen(next);
   }
-  const back = () => history.back();
   return (
-    <>
-      <div hidden={!!screen}>
-        <Library onOpen={(review, games) => show({ review, games })} onTraining={() => show('puzzles')} />
+    <Shell
+      screen={screen}
+      account={account ?? (opened && screen !== 'library' ? seated(opened.review) : undefined)}
+      opened={!!opened}
+      onSelect={show}
+    >
+      <div hidden={screen !== 'library'}>
+        <Library
+          onAccount={setAccount}
+          onOpen={(review, games) => {
+            setOpened({ review, games });
+            show('reviewer');
+          }}
+        />
       </div>
-      {screen === 'puzzles' && <Puzzles onBack={back} />}
-      {screen && screen !== 'puzzles' && <Reviewer review={screen.review} games={screen.games} onBack={back} />}
-    </>
+      {screen === 'puzzles' && <Puzzles />}
+      {screen === 'reviewer' && opened && (
+        <Reviewer review={opened.review} games={opened.games} onBack={() => show('library')} />
+      )}
+    </Shell>
   );
 }

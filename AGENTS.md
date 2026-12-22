@@ -35,10 +35,10 @@ Before any non-trivial change, send a short plan and wait for the owner's approv
 
 Website (`web/`, TypeScript, React, Vite, chessops, chessground):
 
-- `src/App.tsx` switches between the library (`Library.tsx`, `OpenGame.tsx` for PGN import) and the review screen (`Reviewer.tsx`, with `Board.tsx`, `Momentum.tsx` and `Moves.tsx`). `ui.tsx` holds shared pieces and grade colors, `style.css` the styling.
+- `src/App.tsx` switches between the library (`Library.tsx`, `OpenGame.tsx` for PGN import) and the review screen (`Reviewer.tsx`, with `Board.tsx`, `Momentum.tsx` and `Moves.tsx`). `ui.tsx` holds the page header, shared pieces and grade colors, `icons.tsx` the icons, `style.css` the styling. The look follows the owner's Google Stitch design.
 - `src/review.ts` handles PGN parsing, review state, and grading. `src/engine.ts` schedules searches over UCI and `src/browserEngine.ts` runs Stockfish in a Web Worker. `src/explain.ts` turns engine lines into the reasons shown with a move, using rules only, and `src/brilliant.ts` decides Brilliant moves.
 - `src/archive.ts` handles public Chess.com requests.
-- `src/puzzles.ts` and `src/Puzzles.tsx` provide Lichess training puzzles. `src/popularity.ts` finds the most played move in loaded games only, because a public site can't hold a Lichess token.
+- `src/puzzles.ts` and `src/Puzzles.tsx` provide Lichess training puzzles and the session's counts. `src/popularity.ts` finds the most played move in loaded games only, because a public site can't hold a Lichess token.
 - `tests/` holds Vitest tests and `e2e/` Playwright tests. `vercel.json` sets the hosting headers, and `scripts/` copies the engine and records parity data.
 
 `main` is the live site and other branches get Vercel previews. `.github/workflows/web.yml` tests the site.

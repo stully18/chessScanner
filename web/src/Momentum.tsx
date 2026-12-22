@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { display, type Review, type Score, TURNS } from './review.ts';
 import { GRADES } from './ui.tsx';
 
-const HEIGHT = 96;
+const HEIGHT = 104;
 const MIDDLE = HEIGHT / 2;
 const EDGE = 9;
 
@@ -92,8 +92,12 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
             : `${review.moves[hover]}   ${hovered ? display(hovered) : 'Pending'}   ${review.labels.get(hover) ?? ''}`}
         </span>
         <span className="gap" />
-        <span className="played">● Blunder</span>
-        <span className="best">● Best</span>
+        <span className="key" style={{ color: GRADES.Blunder }}>
+          Blunder
+        </span>
+        <span className="key" style={{ color: GRADES.Best }}>
+          Best
+        </span>
       </div>
     </>
   );
