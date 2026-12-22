@@ -1,4 +1,6 @@
+import { attacks, between } from 'chessops/attacks';
 import type { Position } from 'chessops/chess';
+import { makeSanVariation } from 'chessops/san';
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeSquare, opposite } from 'chessops/util';
 
@@ -138,17 +140,144 @@ function gain(line: Step[], color: Color): Gain | undefined {
   return { length, amount: point.net, won, lost, promotes: false };
 }
 
+/** A pattern that explains how a move wins material. Pieces are described from the winner's side. */
+interface Tactic {
+  kind: 'fork' | 'pin' | 'skewer' | 'discovery' | 'trap';
+  /** The step of the line that does it. */
+  at: number;
+  /** The enemy pieces it is aimed at. */
+  targets: Square[];
+  /** The piece that a discovered attack comes from. */
+  source?: Square;
+}
+
+/** The first enemy piece a rook, bishop or queen attacks in each direction, and the piece behind it. */
+function through({ board }: Position, square: Square): [Square, Square][] {
+  const piece = board.get(square)!;
+  if (!['bishop', 'rook', 'queen'].includes(piece.role)) return [];
+  const enemies = board[opposite(piece.color)];
+  return [...attacks(piece, square, board.occupied).intersect(enemies)].flatMap((front) => {
+    const beyond = attacks(piece, square, board.occupied.without(front)).intersect(enemies);
+    return [...beyond].filter((back) => between(square, back).has(front)).map((back): [Square, Square] => [front, back]);
+  });
+}
+
+/** Whether every legal move of an attacked piece loses it, or more than it takes. */
+function trapped(pos: Position, square: Square): boolean {
+  const value = VALUES[pos.board.getRole(square)!];
+  return [...pos.dests(square)].every((to) => {
+    const taken = pos.board.getRole(to);
+    const next = pos.clone();
+    next.play({ from: square, to });
+    return exchange(next, to) - (taken ? VALUES[taken] : 0) >= Math.min(value, 3) - 1;
+  });
+}
+
+/** The first pattern behind the winner's moves from step `at` on. It can follow a sacrifice. */
+function tactic(line: Step[], at: number, won: Gain): Tactic | undefined {
+  for (; at < won.length; at += 2) {
+    const found = pattern(line, at, won);
+    if (found) return { ...found, at };
+  }
+}
+
+/**
+ * The pattern behind the step at `at`, if the line goes on to win one of the pieces it is aimed at.
+ * Without that proof, a fork or a pin is only something that happens to be on the board.
+ */
+function pattern(line: Step[], at: number, { length }: Gain): Omit<Tactic, 'at'> | undefined {
+  const step = line[at];
+  const { before, after, move } = step;
+  const color = before.turn;
+  const piece = after.board.get(move.to)!;
+  const { board } = after;
+  const value = (square: Square) => VALUES[board.getRole(square)!];
+  const wins = line.slice(at + 1, length).filter(({ before: { turn }, taken }) => turn === color && taken);
+  /** Whether the line has the piece on `by` take what stands on `target` now. */
+  const falls = (target: Square, by?: Square) =>
+    wins.some(
+      (win) =>
+        win.move.to === target && win.taken === board.getRole(target) && (by === undefined || win.move.from === by),
+    );
+  /** The same, for a piece that may run or take something first. */
+  const hunted = (target: Square) => {
+    let now = target;
+    return line.slice(at + 1, length).some(({ move: { from, to }, before: { turn } }) => {
+      if (turn === color) return to === now;
+      if (from === now) now = to;
+      return false;
+    });
+  };
+  // A piece that is simply taken needs no pattern.
+  if (!wins.length) return;
+  const enemies = board[opposite(color)];
+  const loose = (target: Square) => after.kingAttackers(target, opposite(color), board.occupied).isEmpty();
+
+  const reach = attacks(piece, move.to, board.occupied).intersect(enemies);
+  const forked = [...reach].filter(
+    (target) => value(target) > VALUES[piece.role] || (loose(target) && board.getRole(target) !== 'pawn'),
+  );
+  if (forked.length > 1 && forked.some((target) => falls(target, move.to))) {
+    return { kind: 'fork', targets: forked.sort((a, b) => value(b) - value(a)) };
+  }
+  for (const [front, back] of through(after, move.to)) {
+    if (value(front) > value(back) && value(front) >= 5 && board.getRole(back) !== 'pawn' && falls(back, move.to)) {
+      return { kind: 'skewer', targets: [front, back] };
+    }
+    if (value(back) > value(front) && board.getRole(front) !== 'pawn' && value(back) >= 9 && falls(front)) {
+      return { kind: 'pin', targets: [front, back] };
+    }
+  }
+  for (const source of board[color]) {
+    if (source === move.to || !['bishop', 'rook', 'queen'].includes(board.getRole(source)!)) continue;
+    const seen = attacks(board.get(source)!, source, board.occupied).intersect(enemies);
+    const old = attacks(board.get(source)!, source, before.board.occupied);
+    for (const target of seen.diff(old)) {
+      if (!between(source, target).has(move.from)) continue;
+      const check = board.getRole(target) === 'king' && wins.some((win) => win.move.from === move.to);
+      if (check || falls(target, source)) return { kind: 'discovery', targets: [target], source };
+    }
+  }
+  for (const target of reach) {
+    const role = board.getRole(target);
+    if (role !== 'pawn' && role !== 'king' && !after.isCheck() && hunted(target) && exchange(pass(after), target) > 1) {
+      if (trapped(after, target)) return { kind: 'trap', targets: [target] };
+    }
+  }
+}
+
 const NUMBERS = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 function pieces(roles: Role[]): string {
   const names = (['queen', 'rook', 'bishop', 'knight', 'pawn'] as const).flatMap((role) => {
     const count = roles.filter((r) => r === role).length;
     return count ? `${NUMBERS[count]} ${role}${count > 1 ? 's' : ''}` : [];
   });
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+  return list(names);
 }
+const list = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 const trade = (get: Role[], give: Role[]) => pieces(get) + (give.length ? ` for ${pieces(give)}` : '');
 
 const san = (from: Ply, uci: string) => sanLine(from, [uci]).replace(/^\d+\.+ /, '');
+
+/** Says what a tactic does. `whose` owns the pieces it is aimed at. */
+function describe(line: Step[], { kind, at: step, targets, source }: Tactic, whose: string, start: string): string {
+  const { before, move, after } = line[step];
+  const { board } = after;
+  const name = start || makeSanVariation(before, [move]).replace(/^\d+\.+ /, '');
+  const at = (square: Square) => {
+    const role = board.getRole(square)!;
+    return role === 'king' ? role : `${role} on ${makeSquare(square)}`;
+  };
+  const [first, second] = targets.map((square) => `${whose} ${at(square)}`);
+  if (kind === 'fork') return `${name} forks ${list(targets.map((square) => `${whose} ${at(square)}`))}.`;
+  if (kind === 'pin') return `${name} pins ${first} to ${second}.`;
+  if (kind === 'skewer') return `${name} attacks ${first}, with ${second} behind it.`;
+  if (kind === 'trap') return `${name} traps ${first}.`;
+  const from = `the ${at(source!)}`;
+  if (board.getRole(targets[0]) === 'king') return `${name} uncovers a check from ${from}.`;
+  return `${name} uncovers an attack on ${first} from ${from}.`;
+}
 
 /** Explains the move from `before` to `after`. `side` is the player reading the review. */
 export function explain(
@@ -196,8 +325,10 @@ export function explain(
     const result = loss.promotes
       ? `${mine ? 'your opponent promotes' : 'you promote'} a pawn`
       : `${you} lose${mine ? '' : 's'} ${trade(loss.won, loss.lost)}`;
+    const found = tactic(actual, 1, loss);
     const cause = exposed(actual, loss);
-    if (cause) text.push(cause.replace('Your', Your).replace('your', Your.toLowerCase()));
+    if (found) text.push(describe(actual, found, mine ? 'your' : 'their', ''));
+    else if (cause) text.push(cause.replace('Your', Your).replace('your', Your.toLowerCase()));
     text.push(
       line.length <= 4
         ? `After ${sanLine(after, line)}, ${result}.`
@@ -216,11 +347,15 @@ export function explain(
       else text.push(`${You} had mate in ${moves}, starting with ${name}.`);
       instead(best.pv.slice(0, moves * 2 - 1));
     } else if (win && end !== undefined && win.amount > end && matters(win)) {
-      const back = better[0].taken && before.moves.at(-1)?.slice(2, 4) === makeSquare(better[0].move.to);
+      // Only a capture or a pawn move resets this count, so the piece being taken has just captured.
+      const captured = !before.pos.halfmoves && better[0].taken && better[0].taken !== 'pawn';
+      const back = captured && before.moves.at(-1)?.slice(2, 4) === makeSquare(better[0].move.to);
       const rest = best.pv.slice(1, win.length);
       const how = rest.length && rest.length <= 4 ? `: ${sanLine(follow(before, [first]).ply, rest)}` : '';
       if (win.promotes) text.push(`${name} would have promoted a pawn${how}.`);
       else text.push(`${name} would have won ${back ? 'back ' : ''}${trade(win.won, win.lost)}${how}.`);
+      const found = tactic(better, 0, win);
+      if (found) text.push(describe(better, found, mine ? 'their' : 'your', found.at ? '' : 'It'));
       instead(best.pv.slice(0, win.length));
     }
   }

@@ -111,3 +111,62 @@ it('copes with missing lines', () => {
   const pair = { best: cp(0, ''), played: cp(200, '') };
   expect(explain(positions[1], positions[2], pair, [], 'Mistake', 'white')).toEqual({ text: [], demos: [] });
 });
+
+/** The tactic named for a better line that White missed by playing something quiet. */
+function missed(position: string, quiet: string, replies: string, line: string) {
+  return last(fen(position, quiet), cp(500, line), cp(0, replies)).text;
+}
+
+it('names the tactic behind a missed win', () => {
+  expect(missed('r3k3/8/8/1N6/8/8/7P/4K3 w - - 0 1', '1. h3', 'e8d8 e1e2', 'b5c7 e8e7 c7a8')).toEqual([
+    'Nc7+ would have won a rook: 1... Ke7 2. Nxa8.',
+    'It forks their king and their rook on a8.',
+  ]);
+  expect(missed('4q3/8/8/4k3/8/8/7P/R5K1 w - - 0 1', '1. h3', 'e5d6 g1h2', 'a1e1 e5d6 e1e8')[1]).toBe(
+    'It attacks their king, with their queen on e8 behind it.',
+  );
+  expect(missed('4k3/7p/8/4n3/8/8/5P1P/R5K1 w - - 0 1', '1. h3', 'e8e7 g1g2', 'a1e1 h7h6 f2f4 e8d7 f4e5')[1]).toBe(
+    'It pins their knight on e5 to their king.',
+  );
+  expect(missed('r6k/7p/8/8/4N3/8/6BP/6K1 w - - 0 1', '1. h3', 'a8b8 g1h2', 'e4c5 h7h6 g2a8')[1]).toBe(
+    'It uncovers an attack on their rook on a8 from the bishop on g2.',
+  );
+  expect(
+    missed(
+      'r4rk1/1p2bpp1/p1n1pn1p/3p4/3P4/P1NQ1NB1/1qP2PPP/R4RK1 w - - 0 15',
+      '15. h3',
+      'b2b6 g1h1',
+      'f1b1 b2a1 b1a1',
+    ),
+  ).toEqual(['Rfb1 would have won a queen for a rook: 15... Qxa1 16. Rxa1.', 'It traps their queen on b2.']);
+});
+
+it('names a tactic that follows a sacrifice', () => {
+  const position = '2r3k1/2p3pp/p1NbR3/1p1P4/8/5P1P/PP6/5K2 w - - 1 32';
+  expect(missed(position, '32. f4', 'd6f8 f1f2', 'e6d6 c7d6 c6e7 g8f7 e7c8')[1]).toBe(
+    'Ne7+ forks their king and their rook on c8.',
+  );
+});
+
+it('names the tactic a mistake allows', () => {
+  const { text } = last(
+    fen('r3k3/7p/8/1N6/8/8/7P/4K3 b - - 0 1', '1... h6'),
+    cp(-300, 'a8b8 b5d4'),
+    cp(300, 'b5c7 e8e7 c7a8'),
+    'black',
+  );
+  expect(text).toEqual([
+    'Nc7+ forks your king and your rook on a8.',
+    'After 2. Nc7+ Ke7 3. Nxa8, you lose a rook.',
+  ]);
+});
+
+it('does not name a fork the line never cashes in', () => {
+  const { text } = last(
+    fen('r3k3/7p/8/1N6/8/8/7P/4K3 b - - 0 1', '1... h6'),
+    cp(-300, 'a8b8 b5d4'),
+    cp(300, 'b5c7 e8d7 e1e2 d7c7'),
+    'black',
+  );
+  expect(text.join(' ')).not.toContain('fork');
+});
