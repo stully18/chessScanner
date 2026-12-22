@@ -1,0 +1,34 @@
+name: Web app
+on:
+  push:
+    # Naming branches keeps tags out. GitHub ignores path filters for tag pushes.
+    branches: ['**']
+    paths:
+      - 'web/**'
+      - 'tests/month.json'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Type check and build
+        run: npm run build
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser

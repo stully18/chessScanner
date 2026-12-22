@@ -1,5 +1,11 @@
 name: Windows installer
-on: [push, workflow_dispatch]
+on:
+  push:
+    # The website has its own workflow. Tag pushes ignore path filters, so releases still build.
+    paths-ignore:
+      - 'web/**'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

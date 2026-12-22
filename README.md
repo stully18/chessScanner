@@ -1,8 +1,34 @@
 # chessScanner
 
-A desktop game reviewer for standard chess. The [installer](https://github.com/stully18/chessScanner/releases/latest/download/chessScanner-Setup-x64.exe) targets 64-bit Windows 10 (version 1809, build 17763 or newer) and Windows 11 on Intel or AMD processors. Run `winver` to check your Windows build. This implementation uses Qt Widgets (PySide6), Python 3.12, python-chess and a local Stockfish subprocess. Qt and Python travel with the installer. The cross-platform stack allows the same UI and rules code to run in Linux development.
+A free game reviewer for standard chess, powered by Stockfish on your own computer. It is a static website in [web/](web/): Stockfish 19 lite runs in your browser, so there is no server, account or telemetry. It is designed for computers first and also fits phones. The earlier [Windows app](#windows-app) is frozen.
 
-## Review a game
+## Use the website
+
+- Enter a Chess.com username and choose **Load games** to list recent public games. Filter by date, result, color or time class, load older months, or save a month as PGN. Select a game to review it.
+- Or choose **Import PGN** to open a file or paste text, then pick the game and your side.
+- Left and Right step through half-moves. Ctrl+Left and Ctrl+Right jump between turning points by either player. Home and End go to the first and last positions. B compares the played move with the engine choice and F flips the board. Drag or click a piece to try a variation, then return to the game.
+- Scores are White-positive. **Export PGN** saves the original game. Reviews and variations are lost when you close or reload the page.
+- **Training Puzzles** come from Lichess. **Most played move** in a review counts only the games you have loaded.
+
+Your games are analyzed in the browser and are not uploaded. The site asks Chess.com for public archives and Lichess for puzzles.
+
+## Run the website locally
+
+Requires Node.js 22 or newer.
+
+```sh
+cd web
+npm install
+npm run dev
+```
+
+See [web/README.md](web/README.md) for tests and deployment. The components it ships are listed in [THIRD_PARTY.md](THIRD_PARTY.md). No project license has been chosen yet.
+
+## Windows app
+
+The desktop app is frozen: it stays here and keeps building, but gets no new features. The [installer](https://github.com/stully18/chessScanner/releases/latest/download/chessScanner-Setup-x64.exe) targets 64-bit Windows 10 (version 1809, build 17763 or newer) and Windows 11 on Intel or AMD processors. Run `winver` to check your Windows build. It uses Qt Widgets (PySide6), Python 3.12, python-chess and a local Stockfish subprocess. Qt and Python travel with the installer. The cross-platform stack allows the same UI and rules code to run in Linux development.
+
+### Review a game
 
 ![Desktop game reviewer with Stockfish evaluations and move grades](docs/reviewer.png)
 
@@ -16,21 +42,21 @@ Double-click a game or select it and press Enter. Offline, use **Import PGN** wi
 - **Before move** (B) compares the played move in red with the engine choice in teal when they differ. F flips the board without changing the selected player. Home and End go to the first and last positions. Player clocks use recorded PGN times when available. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
 - **Export PGN** saves the original game, including existing PGN variations. New analysis and branches are session-only. Closing clears the library and reviews. There is no login, telemetry or remote analysis.
 
-## Training puzzles
+### Training puzzles
 
 Open **Training Puzzles** from the games library. Solve the Lichess daily puzzle or choose a difficulty and load a random puzzle. Puzzle loading requires internet access and works without a Lichess account.
 
-## Updates
+### Updates
 
 Install version 0.2.1 once to get the updater. Older versions need that manual upgrade. The installed app checks the public GitHub latest-release API when it starts. Use **Check for updates** in the library to retry. A newer stable release changes the button to **Update to v…**. Approve the download to verify the installer against GitHub's SHA-256 digest, run the per-user upgrade and restart the app. Export anything you need first because restarting clears the session. Offline use still works. No player or game information is sent to GitHub.
 
-## Troubleshooting
+### Troubleshooting
 
 403 means access was denied. Check your network or proxy. For 404 check the username. Wait for rate limits to expire before retrying. Recent games can take time to appear upstream. Failed refreshes preserve loaded results. Unsupported rulesets and missing PGNs cannot be reviewed.
 
 If analysis fails, replay and export remain available. Close and reopen the review. On Windows check that the installed engine remains present and security policies allow child processes and Job Objects. Reinstall from a trusted package if necessary. Stockfish is updated only as part of an approved application update.
 
-## Development
+### Development
 
 Use Python 3.12 in a virtual environment.
 
@@ -44,7 +70,7 @@ For source builds install Stockfish on PATH or set STOCKFISH to the executable p
 
 The first pass budgets 120 ms per position. Candidate checks and variations use 500 ms per search. The provisional inaccuracy, mistake and blunder cutoffs are 6, 15 and 30 percentage points of expected score lost. Forced mates receive separate handling. Scores vary with hardware and search time. No performance rating or Brilliant label is inferred.
 
-## Build and release
+### Build and release
 
 In a clean Windows 11 x64 checkout, activate a fresh Python 3.12 x64 virtual environment, install Inno Setup 6.3 or newer and run `./build.ps1` in PowerShell. The build verifies the pinned Stockfish 19 archive, runs tests, freezes the app and produces `dist/chessScanner-Setup-x64.exe`. The Windows workflow also installs, launches twice offline and uninstalls on Windows Server 2022 and 2025 runners. Use Windows Settings → Apps → Installed apps to uninstall.
 

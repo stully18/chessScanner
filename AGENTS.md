@@ -6,15 +6,17 @@ Keep replies short enough to scan in a few seconds. Lead with the answer or outc
 
 ## Product direction
 
-chessScanner is a free, local replacement for Chess.com's paid Game Review, for completed games of standard chess. Players find games in public Chess.com archives or import a local PGN, replay from the starting position, investigate turning points from either side, and explore variations with local Stockfish.
+chessScanner is a free, local replacement for Chess.com's paid Game Review, for completed games of standard chess. It is a static website in `web/`, hosted on Vercel, with no server, cloud compute or accounts. Stockfish 19 lite runs in the visitor's browser through WebAssembly. Computers come first, and the site also fits phones. Players find games in public Chess.com archives or import a local PGN, replay from the starting position, investigate turning points from either side, and explore variations with local Stockfish.
 
 It serves the owner's own games first, with a public release planned later. Avoid choices that would make that release harder.
 
+The earlier Windows desktop app (Python, PySide6) is frozen. It stays in the repository and must keep building, but gets no new features.
+
 When features compete, favor trustworthy move grades, then explanations of why a move mattered, then stats and game summaries, then polish. Keep opening a game, stepping through moves, and switching between the game and a variation responsive as analysis grows. Puzzles and move popularity are supporting features. Propose expanding them only when that makes reviewing a game better.
 
-Analysis runs on local Stockfish. Cloud engines and AI services stay out, including for writing explanations. Live-game assistance is out of scope.
+Analysis runs on local Stockfish, which on the website means in the visitor's browser. Cloud engines and AI services stay out, including for writing explanations. Live-game assistance is out of scope.
 
-Today the app holds game and analysis data in memory, needs no login, has no telemetry, and supports only Windows. The owner is open to changing these. Explain how a proposal improves game review and what it would change for users, and preserve current behavior until the owner approves it.
+Today the website holds game and analysis data in memory, needs no login, and has no telemetry. The owner is open to changing these. Explain how a proposal improves game review and what it would change for users, and preserve current behavior until the owner approves it.
 
 ## Planning
 
@@ -25,10 +27,23 @@ Before any non-trivial change, send a short plan and wait for the owner's approv
 - Keep PGN import, replay, and explicit export usable offline and when the engine fails. Preserve the imported starting position and original game tree on export. Keep new branches and analysis session-only unless an approved plan adds saving.
 - Start reviews at position zero with the selected player at the bottom by default. Preserve keyboard playback, board flipping, and turning-point navigation for both sides. Incoming analysis should leave the current position selected.
 - Keep evaluations White-positive regardless of board orientation. Compare played and recommended moves from the same pre-move position. Keep provisional grades distinguishable from verified grades, and ground explanations in the board and engine line.
-- Keep archive I/O and engine searches off the Qt UI thread. Preserve loaded games on a failed refresh, discard stale results after player, game, or variation changes, and clean up Stockfish when a review ends. Preserve the Windows 4 GiB engine memory limit.
+- Keep engine searches off the UI thread (a Web Worker on the web, outside the Qt thread on Windows) and keep archive I/O from blocking it. Preserve loaded games on a failed refresh, discard stale results after player, game, or variation changes, and clean up Stockfish when a review ends.
+- On Windows, preserve the 4 GiB engine memory limit.
 - Preserve the Windows x64 install and upgrade path, including Windows 10 version 1809 and newer and Windows 11. Installed upgrades require user approval and installer digest verification. Follow `THIRD_PARTY.md` when changing bundled dependencies or distribution.
 
 ## Repository map
+
+Website (`web/`, TypeScript, React, Vite, chessops, chessground):
+
+- `src/App.tsx` switches between the library (`Library.tsx`, `OpenGame.tsx` for PGN import) and the review screen (`Reviewer.tsx`, with `Board.tsx`, `Momentum.tsx` and `Moves.tsx`). `ui.tsx` holds shared pieces and grade colors, `style.css` the styling.
+- `src/review.ts` handles PGN parsing, review state, and grading. `src/engine.ts` schedules searches over UCI and `src/browserEngine.ts` runs Stockfish in a Web Worker.
+- `src/archive.ts` handles public Chess.com requests.
+- `src/puzzles.ts` and `src/Puzzles.tsx` provide Lichess training puzzles. `src/popularity.ts` finds the most played move in loaded games only, because a public site can't hold a Lichess token.
+- `tests/` holds Vitest tests and `e2e/` Playwright tests. `vercel.json` sets the hosting headers, and `scripts/` copies the engine and records parity data.
+
+`main` is the live site and other branches get Vercel previews. `.github/workflows/web.yml` tests the site.
+
+Windows app (frozen, Python 3.12, PySide6 Qt Widgets, python-chess):
 
 - `app.py` owns the desktop entry point and review screen. `board.py` and `studio.py` provide board rendering and interaction, momentum, and move-list widgets.
 - `library.py` owns the game library and import controls. `archive.py` handles public Chess.com requests and archive data.
@@ -37,10 +52,24 @@ Before any non-trivial change, send a short plan and wait for the owner's approv
 - `smoke.py` holds the offline end-to-end check behind `--smoke-test`.
 - `updates.py`, `build.ps1`, `installer.iss`, and `.github/workflows/windows.yml` cover updates, packaging, and installer checks.
 
-Use Python 3.12, PySide6 Qt Widgets, and python-chess. Follow `README.md` and the implementation for current behavior. `DEVELOPMENT_PLAN.md` retains useful acceptance scenarios alongside early proposals such as C#/WPF that the shipped implementation superseded.
+Follow `README.md` and the implementation for current behavior. `DEVELOPMENT_PLAN.md` retains useful acceptance scenarios alongside early proposals such as C#/WPF that the shipped implementation superseded.
 
 ## Verification
 
-- Run `python -m unittest discover -s tests -v` for code changes. Set `STOCKFISH` to the executable path to include engine integration tests.
-- Run `python app.py --smoke-test` for offline UI and engine changes. It does not cover puzzles or move popularity, which also have no unit tests, so check those directly. For review interaction changes, check keyboard navigation and variation entry and return while analysis is running.
+For the website, run from `web/` with Node.js 22 or newer:
+
+```sh
+npm ci
+npm run build
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+`npm run build` includes the type check. `npm run test:browser` tests the last build, so build first. For review interaction changes, check keyboard navigation and variation entry and return while analysis is running. Use a real browser or device for compatibility and phone claims.
+
+For the Windows app:
+
+- Run `python -m unittest discover -s tests -v` for Python changes. Set `STOCKFISH` to the executable path to include engine integration tests.
+- Run `python app.py --smoke-test` for offline UI and engine changes. It does not cover puzzles or move popularity, which also have no Python unit tests, so check those directly.
 - Verify packaging and updater changes through the Windows installer workflow. Use actual Windows evidence for compatibility, accessibility, and engine memory claims.
