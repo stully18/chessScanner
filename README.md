@@ -8,7 +8,7 @@ A free game reviewer for standard chess, powered by Stockfish on your own comput
 - Or choose **Import PGN** to open a file or paste text, then pick the game and your side.
 - Left and Right step through half-moves. Ctrl+Left and Ctrl+Right jump between turning points by either player. Home and End go to the first and last positions. F flips the board. Drag or click a piece to try a variation, then return to the game.
 - After each move, the board colors the move by its grade and adds an icon, which stays faded until the deeper check confirms a turning point. When Stockfish preferred another move, a teal arrow shows it. B shows both moves on the board before the move.
-- For inaccuracies, mistakes and blunders, the review says why when the engine line proves it, such as a lost piece or a forced mate. Otherwise it shows the line Stockfish expects. **Show why** and **Show better line** play the moves on the board.
+- For inaccuracies, mistakes and blunders, the review says why when the engine line proves it, such as a lost piece or a forced mate. Otherwise it shows the line Stockfish expects. It names forks, pins, skewers, discovered attacks and trapped pieces, and says what good moves do, such as stopping a threat. **Show why** and **Show better line** play the moves on the board.
 - Scores are White-positive. **Export PGN** saves the original game. Reviews and variations are lost when you close or reload the page.
 - **Training Puzzles** come from Lichess. **Most played move** in a review counts only the games you have loaded.
 

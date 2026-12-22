@@ -34,7 +34,11 @@ it('says when a moved piece can be taken', () => {
     cp(30, 'f1b5 a7a6 b5a4 g8f6'),
     cp(-250, 'c6e5 d2d4 e5g6 f1c4'),
   );
-  expect(text).toEqual(['Your knight on e5 can be taken.', 'After 3... Nxe5, you lose a knight for a pawn.']);
+  expect(text).toEqual([
+    'Your knight on e5 can be taken.',
+    'After 3... Nxe5, you lose a knight for a pawn.',
+    'Bb5 develops the bishop.',
+  ]);
   expect(demos).toEqual([
     { label: 'Show why', from: 'after', line: ['c6e5'] },
     { label: 'Show better line', from: 'before', line: ['f1b5', 'a7a6', 'b5a4', 'g8f6'] },
@@ -65,7 +69,7 @@ it('says when a move leaves a piece undefended, from either side of the board', 
 
 it('explains allowed, missed and delivered mates', () => {
   const allowed = last('1. f3 e5 2. g4 *', cp(-60, 'e2e4 b8c6'), mate(-1, 'd8h4'));
-  expect(allowed.text).toEqual(['This allows Qh4, which is checkmate.']);
+  expect(allowed.text).toEqual(['This allows Qh4, which is checkmate.', 'e4 puts a pawn in the center.']);
   const missed = last('1. f3 e5 2. g4 a6 *', mate(-1, 'd8h4'), cp(-50, 'e2e4 b8c6 b1c3 g8f6'));
   expect(missed.text[0]).toBe('Your opponent had checkmate with Qh4#.');
   const done = last('1. f3 e5 2. g4 Qh4# *', mate(-1, 'd8h4'), {
@@ -91,7 +95,10 @@ it('stays quiet about material when it is not the reason', () => {
     cp(40, 'e4d5 d8d5 b1c3 d5a5'),
     cp(-150, 'd5e4 b1c3 g8f6 c3e4 b8c6 g1f3'),
   );
-  expect(even.text).toEqual(['Stockfish expects 2... dxe4 3. Nc3 Nf6 4. Nxe4.']);
+  expect(even.text).toEqual([
+    'Stockfish expects 2... dxe4 3. Nc3 Nf6 4. Nxe4.',
+    'exd5 puts a pawn in the center.',
+  ]);
   // Losing one pawn doesn't explain a swing of nine.
   const pawn = last(
     '1. e4 e5 2. Nf3 Nc6 3. a3 d6 4. b3 *',
@@ -103,7 +110,7 @@ it('stays quiet about material when it is not the reason', () => {
 
 it('does not trust a line that stops in the middle of an exchange', () => {
   const { text } = last('1. e4 e5 2. Nf3 Nc6 3. Bb5 h6 *', cp(20, 'g8f6 e1g1'), cp(300, 'b5c6'), 'black');
-  expect(text).toEqual(['Stockfish expects 4. Bxc6.']);
+  expect(text).toEqual(['Stockfish expects 4. Bxc6.', 'Nf6 develops the knight.']);
 });
 
 it('copes with missing lines', () => {
@@ -158,6 +165,7 @@ it('names the tactic a mistake allows', () => {
   expect(text).toEqual([
     'Nc7+ forks your king and your rook on a8.',
     'After 2. Nc7+ Ke7 3. Nxa8, you lose a rook.',
+    'Rb8 attacks the knight on b5.',
   ]);
 });
 
@@ -169,4 +177,33 @@ it('does not name a fork the line never cashes in', () => {
     'black',
   );
   expect(text.join(' ')).not.toContain('fork');
+});
+
+it('says what good moves do', () => {
+  const does = (pgn: string, line: string) => {
+    const { positions } = new Review(parse(pgn)[0], 'white');
+    const score = cp(0, `${positions.at(-1)!.moves.at(-1)} ${line}`);
+    return last(pgn, score, cp(0, line)).text.join(' ');
+  };
+  expect(does('1. e4 *', 'e7e5 g1f3')).toBe('This puts a pawn in the center.');
+  expect(does('1. e4 e5 2. Nf3 *', 'b8c6 f1b5')).toBe('This develops the knight.');
+  expect(does('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O *', 'g8f6 d2d3')).toBe('This gets the king castled.');
+  expect(does('1. e4 e5 2. Bc4 Nc6 3. Qh5 g6 *', 'h5f3 g8f6')).toBe('This stops Qxf7# and attacks the queen on h5.');
+  expect(does('1. e4 e5 2. Bc4 Nc6 3. Qh5 g6 4. Qf3 *', 'g8f6 g1e2')).toBe('This moves the queen out of danger.');
+  expect(does('1. e4 d5 2. exd5 Qxd5 3. Nc3 *', 'd5a5 d2d4')).toBe('This attacks the queen on d5 and develops the knight.');
+  expect(does('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 *', 'd2d3 f7f6')).toBe('This wins back a bishop.');
+});
+
+it('says what the better move does when no material is at stake', () => {
+  const { text } = last('1. e4 e5 2. Nf3 a6 *', cp(20, 'b8c6 f1c4 g8f6 d2d3'), cp(150, 'd2d4 e5d4 f3d4 g8f6'));
+  expect(text).toEqual(['Stockfish expects 3. d4 exd4 4. Nxd4 Nf6.', 'Nc6 develops the knight.']);
+});
+
+it('describes castling as the better move', () => {
+  const { text } = last(
+    '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. h3 *',
+    cp(100, 'e1g1 g8f6 d2d3 d7d6'),
+    cp(-60, 'g8f6 d2d3 d7d6 b1c3'),
+  );
+  expect(text.at(-1)).toBe('O-O gets the king castled.');
 });

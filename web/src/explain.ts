@@ -1,6 +1,7 @@
 import { attacks, between } from 'chessops/attacks';
 import type { Position } from 'chessops/chess';
 import { makeSanVariation } from 'chessops/san';
+import { SquareSet } from 'chessops/squareSet';
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeSquare, opposite } from 'chessops/util';
 
@@ -189,7 +190,9 @@ function pattern(line: Step[], at: number, { length }: Gain): Omit<Tactic, 'at'>
   const step = line[at];
   const { before, after, move } = step;
   const color = before.turn;
-  const piece = after.board.get(move.to)!;
+  // Castling is stored as king takes rook, so that square is empty afterwards.
+  const piece = after.board.get(move.to);
+  if (!piece) return;
   const { board } = after;
   const value = (square: Square) => VALUES[board.getRole(square)!];
   const wins = line.slice(at + 1, length).filter(({ before: { turn }, taken }) => turn === color && taken);
@@ -260,6 +263,81 @@ const trade = (get: Role[], give: Role[]) => pieces(get) + (give.length ? ` for 
 
 const san = (from: Ply, uci: string) => sanLine(from, [uci]).replace(/^\d+\.+ /, '');
 
+/** Whether the piece taken by the first step had just captured something itself. */
+function recaptures(from: Ply, { move, taken }: Step): boolean {
+  // Only a capture or a pawn move resets this count.
+  return !from.pos.halfmoves && !!taken && taken !== 'pawn' && from.moves.at(-1)?.slice(2, 4) === makeSquare(move.to);
+}
+
+/** A move that gives checkmate at once, if the side to move has one. */
+function mateInOne(pos: Position): NormalMove | undefined {
+  for (const [from, dests] of pos.allDests()) {
+    for (const to of dests) {
+      const promotes = pos.board.getRole(from) === 'pawn' && (to < 8 || to > 55);
+      const move: NormalMove = { from, to, promotion: promotes ? 'queen' : undefined };
+      const next = pos.clone();
+      next.play(move);
+      if (next.isCheckmate()) return move;
+    }
+  }
+}
+
+const MINOR_HOMES = { white: [1, 2, 5, 6], black: [57, 58, 61, 62] };
+const CENTER = [27, 28, 35, 36];
+
+/** Up to two plain facts about what a move does, the most important first. */
+function ideas(from: Ply, step: Step): string[] {
+  const { move, before, after, taken } = step;
+  const color = before.turn;
+  const { board } = before;
+  const role = board.getRole(move.from)!;
+  const found: string[] = [];
+  const threats = before.isCheck() ? undefined : pass(before);
+  /** The moved piece. Missing after castling, which is stored as king takes rook. */
+  const piece = after.board.get(move.to);
+  const reach = piece ? attacks(piece, move.to, after.board.occupied) : SquareSet.empty();
+
+  if (recaptures(from, step)) found.push(`takes back on ${makeSquare(move.to)}`);
+  // After a check the opponent must answer first, so a threat may only be delayed.
+  if (threats && !after.isCheck()) {
+    const mate = mateInOne(threats);
+    if (mate && !mateInOne(after)) found.push(`stops ${makeSanVariation(threats, [mate]).replace(/^\d+\.+ /, '')}`);
+
+    const [danger] = [...board[color]]
+      .filter((square) => exchange(threats, square) >= 2)
+      .filter((square) => !exchange(after, square === move.from ? move.to : square))
+      .sort((a, b) => VALUES[board.getRole(b)!] - VALUES[board.getRole(a)!]);
+    if (danger === move.from) {
+      if (!taken) found.push(`moves the ${role} out of danger`);
+    } else if (danger !== undefined) {
+      const name = `${board.getRole(danger)} on ${makeSquare(danger)}`;
+      const attackers = (pos: Position) => pos.kingAttackers(danger, opposite(color), pos.board.occupied).size();
+      const guards = reach.has(danger) && attackers(after) >= attackers(before);
+      found.push(guards ? `protects the ${name}` : `deals with the threat to the ${name}`);
+    }
+  }
+  if (!piece) found.push('gets the king castled');
+  if (taken === role && role !== 'pawn' && exchange(after, move.to)) found.push(`trades ${role}s`);
+  if (!after.isCheck() && !exchange(after, move.to) && piece?.role === role) {
+    const mine = pass(after);
+    const target = [...reach]
+      .filter((square) => exchange(mine, square) >= 2 && !exchange(before, square))
+      .sort((a, b) => VALUES[board.getRole(b)!] - VALUES[board.getRole(a)!])[0];
+    if (target !== undefined) found.push(`attacks the ${board.getRole(target)} on ${makeSquare(target)}`);
+  }
+  const minor = role === 'knight' || role === 'bishop';
+  if (minor && before.fullmoves <= 12 && MINOR_HOMES[color].includes(move.from)) found.push(`develops the ${role}`);
+  if (role === 'pawn') {
+    if (before.fullmoves <= 5 && CENTER.includes(move.to)) found.push('puts a pawn in the center');
+    const ahead = [...after.board[opposite(color)].intersect(after.board.pawn)].filter((square) => {
+      const beside = Math.abs((square & 7) - (move.to & 7)) <= 1;
+      return beside && (color === 'white' ? square >> 3 > move.to >> 3 : square >> 3 < move.to >> 3);
+    });
+    if (!ahead.length && !move.promotion) found.push('pushes a passed pawn');
+  }
+  return found.slice(0, 2);
+}
+
 /** Says what a tactic does. `whose` owns the pieces it is aimed at. */
 function describe(line: Step[], { kind, at: step, targets, source }: Tactic, whose: string, start: string): string {
   const { before, move, after } = line[step];
@@ -298,12 +376,31 @@ export function explain(
   const They = mine ? 'Your opponent' : 'You';
   const text: string[] = [];
   const demos: Demo[] = [];
-  if (label === 'Best' || label === 'Good' || label === 'Found mate') return { text, demos };
-
   const why = (line: string[]) => demos.push({ label: 'Show why', from: 'after', line });
   const instead = (line: string[]) => demos.push({ label: 'Show better line', from: 'before', line });
   const actual = steps(before, [after.moves.at(-1)!, ...replies]);
   const better = steps(before, best.pv);
+  if (label === 'Best' || label === 'Good' || label === 'Found mate') {
+    const win = gain(actual, color);
+    if (played.result) return { text, demos };
+    if (played.mate !== null && played.mate * sign > 0) {
+      text.push(`This ${label === 'Found mate' ? 'forces' : 'keeps a forced'} mate in ${played.mate * sign}.`);
+    } else if (win && label === 'Best') {
+      const rest = replies.slice(0, win.length - 1);
+      const how = rest.length && rest.length <= 4 ? `: ${sanLine(after, rest)}` : '';
+      const result = win.promotes
+        ? 'promotes a pawn'
+        : `wins ${recaptures(before, actual[0]) ? 'back ' : ''}${trade(win.won, win.lost)}`;
+      text.push(`This ${result}${how}.`);
+      const found = tactic(actual, 0, win);
+      if (found) text.push(describe(actual, found, mine ? 'their' : 'your', found.at ? '' : 'It'));
+    } else {
+      const does = ideas(before, actual[0]);
+      if (does.length) text.push(`This ${does.join(' and ')}.`);
+    }
+    return { text, demos };
+  }
+
   // Both lines are judged where they come to rest. Without that point, material proves nothing.
   const end = settled(actual, color).at(-1)?.net;
   const could = settled(better, color).at(-1)?.net;
@@ -347,9 +444,7 @@ export function explain(
       else text.push(`${You} had mate in ${moves}, starting with ${name}.`);
       instead(best.pv.slice(0, moves * 2 - 1));
     } else if (win && end !== undefined && win.amount > end && matters(win)) {
-      // Only a capture or a pawn move resets this count, so the piece being taken has just captured.
-      const captured = !before.pos.halfmoves && better[0].taken && better[0].taken !== 'pawn';
-      const back = captured && before.moves.at(-1)?.slice(2, 4) === makeSquare(better[0].move.to);
+      const back = recaptures(before, better[0]);
       const rest = best.pv.slice(1, win.length);
       const how = rest.length && rest.length <= 4 ? `: ${sanLine(follow(before, [first]).ply, rest)}` : '';
       if (win.promotes) text.push(`${name} would have promoted a pawn${how}.`);
@@ -364,7 +459,11 @@ export function explain(
     text.push(`Stockfish expects ${sanLine(after, replies.slice(0, 4))}.`);
     why(replies.slice(0, 4));
   }
-  if (first && !demos.some(({ from }) => from === 'before')) instead(best.pv.slice(0, 5));
+  if (first && !demos.some(({ from }) => from === 'before')) {
+    const does = better.length && first !== after.moves.at(-1) ? ideas(before, better[0]) : [];
+    if (does.length) text.push(`${san(before, first)} ${does.join(' and ')}.`);
+    instead(best.pv.slice(0, 5));
+  }
   return { text, demos };
 
   /** Why the first piece lost could be taken at once. */
