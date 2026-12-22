@@ -1,11 +1,12 @@
 import type { Color } from 'chessops/types';
 import { makePgn } from 'chessops/pgn';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import type { ArchiveGame } from './archive.ts';
 import { type Arrow, Board } from './Board.tsx';
 import { browserOptions, openBrowserEngine } from './browserEngine.ts';
 import { Engine, type EngineEvent } from './engine.ts';
+import { type Demo, explain } from './explain.ts';
 import { Momentum } from './Momentum.tsx';
 import { Moves } from './Moves.tsx';
 import { archiveCounts, summary } from './popularity.ts';
@@ -14,6 +15,8 @@ import { Badge, GRADES, saveFile, Shell } from './ui.tsx';
 
 const NAME = { white: 'White', black: 'Black' } as const;
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
+/** Time between moves when a line plays by itself. */
+const STEP_MS = 900;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Props {
@@ -32,6 +35,8 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const [status, setStatus] = useState('Loading Stockfish…');
   const [settings, setSettings] = useState('');
   const engine = useRef<Engine | null>(null);
+  const playing = useRef(0);
+  useEffect(() => () => clearTimeout(playing.current), [r]);
 
   useEffect(() => {
     const accept = (event: EngineEvent) => {
@@ -55,6 +60,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
 
   /** Shows a new position and points the engine at it. */
   function moved(motion = false) {
+    clearTimeout(playing.current);
     setAnimate(motion && !still());
     setBefore(false);
     engine.current?.prioritize(r.cursor, r.branch && { revision: r.revision, ply: r.branch });
@@ -88,6 +94,24 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     setOrigin(from);
     r.vary(branch);
     moved();
+  }
+
+  /** Plays an explanation's line on the board, one move at a time. */
+  function show({ from, line }: Demo) {
+    const start = from === 'before' ? n - 1 : n;
+    let length = 0;
+    const next = () => {
+      setOrigin(start);
+      r.vary(follow(r.positions[start], line.slice(0, ++length)).ply);
+      moved(true);
+      if (length < line.length) playing.current = window.setTimeout(next, STEP_MS);
+    };
+    if (from === 'before' || r.branch) {
+      setOrigin(start);
+      r.vary(r.positions[start]);
+      moved();
+      playing.current = window.setTimeout(next, STEP_MS);
+    } else next();
   }
 
   const n = r.cursor;
@@ -141,6 +165,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const h = (key: string) => r.game.headers.get(key);
   const clocks = r.branch ? undefined : r.clocks[before ? n - 1 : n];
 
+  const failed = status.startsWith('Analysis unavailable');
   let takeaway = 'Use ← and → to replay the game, or move a piece to try a variation.';
   if (r.branch) {
     takeaway = `From ply ${origin} · ${sanLine(r.positions[origin], r.branch.moves.slice(origin))}`;
@@ -152,9 +177,19 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     else takeaway += `. Stockfish preferred ${preferredSan}.`;
   }
 
+  // A turning point's first grade can change, so its reason waits for the deeper check.
+  const provisional = !!label && TURNS.has(label) && !r.verified.has(n);
+  const why = useMemo(
+    () =>
+      label && !provisional && best && played
+        ? explain(r.positions[n - 1], r.positions[n], { best, played }, r.replies(n), label, r.side)
+        : undefined,
+    [r, n, label, provisional, best, played],
+  );
+
   const source = r.branch || !n ? score : best;
   const start = r.branch ? n : Math.max(0, n - 1);
-  const checked = r.verified.has(n) ? 'verified' : label && TURNS.has(label) ? 'provisional' : '';
+  const checked = r.verified.has(n) ? 'verified' : provisional ? 'provisional' : '';
 
   const player = (color: Color) => (
     <Player
@@ -190,7 +225,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               ply={shown}
               bottom={bottom}
               arrows={arrows}
-              grade={label && !before ? { label, provisional: checked === 'provisional' } : undefined}
+              grade={label && !before ? { label, provisional } : undefined}
               white={score ? expected(score, 'white') : 0.5}
               animate={animate}
               onMove={(uci) => vary(r.branch ? origin : before ? n - 1 : n, follow(shown, [uci]).ply)}
@@ -257,6 +292,17 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                 )}
               </div>
               <p>{takeaway}</p>
+              {!r.branch && provisional && !failed && <p className="muted">Checking why…</p>}
+              {!r.branch && why && why.text.length > 0 && <p className="why">{why.text.join(' ')}</p>}
+              {!r.branch && why && why.demos.length > 0 && (
+                <div className="row wrap">
+                  {why.demos.map((demo) => (
+                    <button key={demo.label} onClick={() => show(demo)}>
+                      ▶ {demo.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="row small">
                 {!r.branch && preferredSan && (
                   <>

@@ -240,6 +240,12 @@ export class Review {
     return this.verified.get(n) ?? { best: this.scores.get(n - 1), played: this.scores.get(n) };
   }
 
+  /** Stockfish's line after the move that led to ply `n`. A verified line starts with that move. */
+  replies(n: number): string[] {
+    const { played } = this.pair(n);
+    return played?.pv.slice(this.verified.has(n) ? 1 : 0) ?? [];
+  }
+
   score(n: number, score: Score) {
     this.scores.set(n, score);
     this.grade(n);

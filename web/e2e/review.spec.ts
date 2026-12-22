@@ -77,6 +77,19 @@ test('replays, grades and compares a game', async ({ page }, info) => {
   await expect(icon).toHaveAttribute('opacity', '1');
   await expect(page.locator('square.best-from:visible')).toHaveCount(1);
 
+  await expect(page.getByText('This allows Qxf7, which is checkmate.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show why' }).click();
+  await expect(page.getByText('From ply 6 · 4. Qxf7#')).toBeVisible();
+  await page.getByRole('button', { name: 'Return to game' }).click();
+  // A line plays by itself until the reader moves on.
+  await page.getByRole('button', { name: 'Show better line' }).click();
+  await expect(page.getByText(/From ply 5 · 3\.\.\. \S+ 4\. \S+/)).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(1200);
+  await expect(title(page)).toHaveText('3. Bc4');
+  await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('3... Nf6');
+
   await page.keyboard.press('b');
   await expect(page.getByRole('button', { name: /After move/ })).toBeVisible();
   await expect(lines).toHaveCount(2);
