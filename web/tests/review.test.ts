@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { classify, display, first, fromUci, mainline, parse, play, type Score, terminal } from '../src/review.ts';
+import { classify, display, first, fromUci, parse, play, Review, type Score, sideFor, terminal } from '../src/review.ts';
 
-const line = (pgn: string) => mainline(parse(pgn)[0]);
+const line = (pgn: string) => new Review(parse(pgn)[0], 'white');
 const cp = (value: number, win: number, pv: string[] = []): Score => ({
   cp: value,
   mate: null,
@@ -56,6 +56,56 @@ describe('positions', () => {
       ply = play(ply, fromUci(ply.pos, ['g1f3', 'g8f6', 'f3g1', 'f6g8'][i % 4])!);
     }
     expect(terminal(ply)!.result).toBe('1/2-1/2');
+  });
+});
+
+describe('review', () => {
+  const GAME = '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0';
+
+  it('reads clocks and time controls', () => {
+    const review = line('[TimeControl "600+5"]\n\n1. e4 {[%clk 0:09:55]} e5 {[%clk 0:09:58]} 2. Nf3 *');
+    expect(review.control).toBe('10+5');
+    expect(review.clocks).toEqual([
+      { white: 600, black: 600 },
+      { white: 595, black: 600 },
+      { white: 595, black: 598 },
+      { white: null, black: 598 },
+    ]);
+  });
+
+  it('finds the side a player had, whatever the capitals', () => {
+    const [game] = parse('[Black "Someone"]\n\n1. e4 *');
+    expect(sideFor(game, 'sOMEONE')).toBe('black');
+    expect(sideFor(game, 'nobody')).toBeNull();
+  });
+
+  it('moves between turning points and keeps the game apart from a variation', () => {
+    const review = new Review(parse(GAME)[0], 'black');
+    expect(review.cursor).toBe(0);
+    review.score(0, cp(0, 500));
+    review.score(1, cp(-500, 100));
+    review.score(2, cp(500, 900));
+    expect([...review.labels]).toEqual([[1, 'Blunder'], [2, 'Blunder']]);
+    expect(review.jump(1)).toBe(1);
+    expect(review.jump(-1)).toBeUndefined();
+    review.seek(2);
+    expect(review.jump(-1)).toBe(1);
+    const { revision } = review;
+    review.vary(review.positions[2], [fromUci(review.positions[2].pos, 'g1f3')!]);
+    expect(review.revision).toBeGreaterThan(revision);
+    expect([review.cursor, review.labels.size, review.branch!.moves.at(-1)]).toEqual([2, 2, 'g1f3']);
+    expect(() => review.vary(review.positions[2], [fromUci(review.positions[2].pos, 'e4e5')!])).toThrow();
+    review.seek(2);
+    expect(review.branch).toBeNull();
+  });
+
+  it('prefers the deeper check over the first pass', () => {
+    const review = line('1. e4 *');
+    review.score(0, cp(0, 500));
+    review.score(1, cp(-500, 100));
+    review.verify(1, { best: cp(0, 500), played: cp(0, 490) });
+    review.score(1, cp(-500, 100));
+    expect(review.labels.get(1)).toBe('Good');
   });
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { browserOptions, openBrowserEngine, threaded } from './browserEngine.ts';
 import { Engine } from './engine.ts';
-import { classify, display, type Line, mainline, parse, type Score, TURNS } from './review.ts';
+import { classify, display, parse, Review, type Score, TURNS } from './review.ts';
 
 const SAMPLE = `[White "Paul Morphy"]
 [Black "Duke Karl / Count Isouard"]
@@ -13,7 +13,7 @@ const SAMPLE = `[White "Paul Morphy"]
 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
 
 interface Run {
-  line: Line;
+  line: Review;
   scores: Score[];
   verified: Record<number, { best: Score; played: Score }>;
   status: string;
@@ -36,9 +36,9 @@ export function EngineTest() {
     engine.current?.stop();
     setRun(null);
     setError('');
-    let line: Line;
+    let line: Review;
     try {
-      line = mainline(parse(pgn)[0]);
+      line = new Review(parse(pgn)[0], 'white');
     } catch (e) {
       setError((e as Error).message);
       return;

@@ -1,6 +1,6 @@
 import { castlingSide, normalizeMove, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
-import { type Game, parsePgn, type PgnNodeData, startingPosition } from 'chessops/pgn';
+import { type Game, parseComment, parsePgn, type PgnNodeData, startingPosition } from 'chessops/pgn';
 import { makeSan, parseSan } from 'chessops/san';
 import type { Color, Move } from 'chessops/types';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
@@ -78,33 +78,173 @@ export function play(ply: Ply, move: Move): Ply {
   };
 }
 
+/** The starting position, for standard chess only. */
+function opening(game: PgnGame): Position {
+  // chessops reads Chess960 as standard chess, but its castling needs different engine moves.
+  const variant = game.headers.get('Variant')?.toLowerCase() ?? '';
+  const start = startingPosition(game.headers);
+  if (/960|fischer/.test(variant) || start.isErr || start.value.rules !== 'chess') {
+    throw new Error('Unsupported starting position.');
+  }
+  const { castles } = start.value;
+  for (const [king, a, h] of [[4, 0, 7], [60, 56, 63]]) {
+    const rooks = [...castles.castlingRights].filter((rook) => rook >> 3 === king >> 3);
+    if (rooks.length && (!start.value.board.king.has(king) || rooks.some((rook) => rook !== a && rook !== h))) {
+      throw new Error('Unsupported starting position.');
+    }
+  }
+  return start.value;
+}
+
+/** How chessops tokenizes the null moves `--`, `Z0`, `@@@@` and `0000`. */
+const NULL_MOVES = new Set(['--', 'OOOO']);
+
+/** Rejects illegal moves anywhere in the game, side variations included. */
+function check(game: PgnGame) {
+  const start = opening(game);
+  if (!game.moves.children.length && !game.headers.get('FEN')) throw new Error('No moves found.');
+  const stack = [{ node: game.moves, pos: start, main: true }];
+  for (let at = stack.pop(); at; at = stack.pop()) {
+    for (const [i, child] of at.node.children.entries()) {
+      const main = at.main && i === 0;
+      const { san } = child.data;
+      const move = parseSan(at.pos, san);
+      if (!move) {
+        // A null move is allowed in a variation. Positions after it can't be replayed.
+        if (!main && NULL_MOVES.has(san)) continue;
+        throw new Error(`Illegal move ${san}.`);
+      }
+      const pos = at.pos.clone();
+      pos.play(move);
+      stack.push({ node: child, pos, main });
+    }
+  }
+}
+
 export function parse(text: string): PgnGame[] {
   const games = parsePgn(text.replace(/^\uFEFF/, ''));
   if (!games.length) throw new Error('Empty PGN.');
+  games.forEach((game, i) => {
+    try {
+      check(game);
+    } catch (error) {
+      throw new Error(`Invalid or unsupported PGN in game ${i + 1}. ${(error as Error).message}`);
+    }
+  });
   return games;
 }
 
-export interface Line {
-  positions: Ply[];
-  /** Numbered SAN, with "Start" at index 0. */
-  moves: string[];
+export function sideFor({ headers }: PgnGame, name: string): Color | null {
+  const is = (header: string) => headers.get(header)?.toLowerCase() === name.toLowerCase();
+  return is('White') ? 'white' : is('Black') ? 'black' : null;
 }
 
-export function mainline(game: PgnGame): Line {
-  const start = startingPosition(game.headers);
-  if (start.isErr || start.value.rules !== 'chess') throw new Error('Unsupported starting position.');
-  const positions = [first(start.value)];
-  const moves = ['Start'];
-  for (const { san } of game.moves.mainline()) {
-    const before = positions[positions.length - 1];
-    const move = parseSan(before.pos, san);
-    if (!move) throw new Error(`Illegal move ${san} at ply ${moves.length}.`);
-    const { fullmoves, turn } = before.pos;
-    moves.push(`${fullmoves}${turn === 'white' ? '.' : '...'} ${makeSan(before.pos, move)}`);
-    positions.push(play(before, move));
+/** Seconds left for each player. Null when the PGN doesn't say. */
+export type Clocks = Record<Color, number | null>;
+
+export interface Pair {
+  best: Score;
+  played: Score;
+}
+
+/** One opened game: its positions, the viewed position and the analysis so far. */
+export class Review {
+  readonly game: PgnGame;
+  readonly side: Color;
+  readonly positions: Ply[];
+  /** Numbered SAN, with "Start" at index 0. */
+  readonly moves = ['Start'];
+  readonly clocks: Clocks[];
+  readonly control: string;
+  readonly result: string;
+  cursor = 0;
+  scores = new Map<number, Score>();
+  verified = new Map<number, Pair>();
+  labels = new Map<number, Grade>();
+  branch: Ply | null = null;
+  branchScore: Score | null = null;
+  /** Changes with the viewed line, so late variation scores can be dropped. */
+  revision = 0;
+
+  constructor(game: PgnGame, side: Color) {
+    this.game = game;
+    this.side = side;
+    const control = game.headers.get('TimeControl') ?? '';
+    const [, base, increment] = /^(\d{1,7})(?:\+(.*))?$/.exec(control) ?? [];
+    const initial = base ? Number(base) : null;
+    this.control = initial === null ? control : `${Number((initial / 60).toPrecision(6))}+${increment || 0}`;
+    this.clocks = [{ white: initial, black: initial }];
+    let ply = first(opening(game));
+    this.positions = [ply];
+    for (const { san, comments = [] } of game.moves.mainline()) {
+      const { fullmoves, turn } = ply.pos;
+      const move = parseSan(ply.pos, san);
+      if (!move) throw new Error(`Illegal move ${san}.`);
+      if (terminal(ply)) throw new Error('Illegal move after game end.');
+      const clock = comments.map((c) => parseComment(c).clock).find((c) => c !== undefined);
+      this.clocks.push({ ...this.clocks.at(-1)!, [turn]: clock ?? null });
+      this.moves.push(`${fullmoves}${turn === 'white' ? '.' : '...'} ${makeSan(ply.pos, move)}`);
+      ply = play(ply, move);
+      this.positions.push(ply);
+    }
+    const claimed = game.headers.get('Result') ?? '*';
+    const actual = terminal(ply)?.result;
+    if (actual && claimed !== '*' && claimed !== actual) {
+      throw new Error('PGN result contradicts the final position.');
+    }
+    this.result = actual ?? claimed;
   }
-  if (moves.length === 1) throw new Error('No moves found in this PGN.');
-  return { positions, moves };
+
+  /** The move that led to ply `n`, without its number. */
+  san(n: number): string {
+    return this.moves[n].slice(this.moves[n].indexOf(' ') + 1);
+  }
+
+  private view(branch: Ply | null) {
+    this.branch = branch;
+    this.branchScore = null;
+    this.revision++;
+  }
+
+  vary(from: Ply, moves: Move[]) {
+    this.view(moves.reduce(play, from));
+  }
+
+  seek(n: number) {
+    if (n < 0 || n >= this.positions.length) return;
+    this.cursor = n;
+    this.view(null);
+  }
+
+  /** The best and played scores for the move that led to ply `n`. */
+  pair(n: number): Partial<Pair> {
+    return this.verified.get(n) ?? { best: this.scores.get(n - 1), played: this.scores.get(n) };
+  }
+
+  score(n: number, score: Score) {
+    this.scores.set(n, score);
+    this.grade(n);
+    this.grade(n + 1);
+  }
+
+  verify(n: number, pair: Pair) {
+    this.verified.set(n, pair);
+    this.grade(n);
+  }
+
+  private grade(n: number) {
+    const { best, played } = this.pair(n);
+    if (n < 1 || !best || !played) return;
+    this.labels.set(n, classify(best, played, this.positions[n].moves.at(-1)!, this.positions[n - 1].pos.turn));
+  }
+
+  /** The nearest turning point after (1) or before (-1) the viewed position. */
+  jump(direction: 1 | -1): number | undefined {
+    return [...this.labels]
+      .filter(([n, label]) => TURNS.has(label) && (n - this.cursor) * direction > 0)
+      .map(([n]) => n)
+      .sort((a, b) => (a - b) * direction)[0];
+  }
 }
 
 /** The final score when the rules end the game here, otherwise undefined. */

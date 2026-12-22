@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
 import { Engine, type EngineEvent, parseInfo, type Transport } from '../src/engine.ts';
-import { mainline, parse } from '../src/review.ts';
+import { parse, Review } from '../src/review.ts';
 
-const { positions } = mainline(parse('1. e4 e5 2. Nf3 *')[0]);
+const { positions } = new Review(parse('1. e4 e5 2. Nf3 *')[0], 'white');
 
 /** A scripted engine. `crash` decides, per search, whether it dies instead of answering. */
 function fake(crash: (search: number) => boolean) {
