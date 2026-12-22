@@ -32,6 +32,7 @@ kbd { margin-left: 6px; font: inherit; }
 [role='alert'] { color: #f87171; }
 
 .row { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.wrap { flex-wrap: wrap; }
 .gap { flex: 1; }
 .small { font-size: 13px; }
 .muted, .totals { color: var(--muted); font-size: 12px; }
@@ -63,12 +64,27 @@ nav { display: flex; gap: 6px; margin-left: 16px; }
   display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 11px 14px; border: 1px solid var(--line);
   border-radius: 9px; background: #1a211e;
 }
-.start { gap: 12px; width: min(680px, calc(100% - 32px)); margin: 32px auto; padding: 20px; }
 .open { display: grid; gap: 14px; }
 .open > label { display: grid; gap: 6px; }
 .open textarea { resize: vertical; font: 13px/1.5 var(--mono); }
 .open fieldset { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; border: 0; }
 .open legend { margin-bottom: 6px; padding: 0; }
+
+dialog { width: min(680px, calc(100% - 32px)); padding: 18px; color: inherit; }
+dialog:not([open]) { display: none; }
+dialog::backdrop { background: rgb(9 16 13 / 0.7); }
+
+.library [role='status'] { min-height: 20px; }
+.games { flex: 1; min-height: 0; overflow: auto; border-radius: 5px; background: #161d1a; }
+.games table { width: 100%; border-spacing: 0; font: 13px var(--mono); white-space: pre; }
+.games th { position: sticky; top: 0; padding: 8px 10px; background: #242c28; color: var(--muted); font: 600 13px Geist, sans-serif; text-align: left; }
+.games td { height: 36px; padding: 0 10px; }
+.games tbody tr { cursor: pointer; }
+.games tbody tr:nth-child(even) { background: #1a211e; }
+.games tbody tr:hover { background: #30544c; }
+.games td button { padding: 3px 9px; }
+[data-result='Win'] { color: #50d5ab; }
+[data-result='Loss'] { color: #ff9388; }
 
 .workspace { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; padding: 12px 16px 14px; }
 .body { display: grid; flex: 1; grid-template-columns: 7fr 5fr; gap: 16px; min-height: 0; }

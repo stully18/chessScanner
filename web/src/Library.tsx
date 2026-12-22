@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { Archive, type ArchiveGame, dayMonths, merge, playerKey, type Row, row } from './archive.ts';
+import { OpenGame } from './OpenGame.tsx';
+import { parse, Review, sideFor } from './review.ts';
+import { saveFile, Shell } from './ui.tsx';
+
+interface Props {
+  onOpen: (review: Review) => void;
+}
+
+const RESULTS = ['Win', 'Draw', 'Loss', 'Unknown'];
+const SPEEDS = ['bullet', 'blitz', 'rapid', 'daily', 'classical'];
+const archive = new Archive();
+
+export function Library({ onOpen }: Props) {
+  const [name, setName] = useState(() => new URLSearchParams(location.search).get('player') ?? '');
+  const [player, setPlayer] = useState('');
+  const [months, setMonths] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, ArchiveGame[]>>(new Map());
+  const [month, setMonth] = useState('');
+  const [day, setDay] = useState('');
+  const [result, setResult] = useState('');
+  const [side, setSide] = useState('');
+  const [speed, setSpeed] = useState('');
+  const [status, setStatus] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const active = useRef<AbortController | null>(null);
+
+  /** Runs one load at a time. Starting another abandons the last one and its results. */
+  function run(message: string, task: (signal: AbortSignal) => Promise<string>) {
+    active.current?.abort();
+    const { signal } = (active.current = new AbortController());
+    setStatus(message);
+    task(signal).then(
+      (done) => signal.aborted || setStatus(done),
+      (error: Error) => signal.aborted || setStatus(`Incomplete · ${error.message}`),
+    );
+  }
+
+  /** Loads the newest months first, and stops once there are `enough` games. */
+  async function load(who: string, wanted: string[], signal: AbortSignal, enough = Infinity, refresh = false) {
+    let count = 0;
+    for (const [i, m] of wanted.entries()) {
+      setStatus(`Loading ${m}…`);
+      const games = await archive.games(who, m, refresh && i === 0, signal);
+      signal.throwIfAborted();
+      setLoaded((current) => new Map(current).set(m, games));
+      count += games.length;
+      if (count >= enough) break;
+    }
+    return 'Archive ready · Recent games may be delayed.';
+  }
+
+  function loadPlayer() {
+    let key: string;
+    try {
+      key = playerKey(name);
+    } catch (error) {
+      setStatus((error as Error).message);
+      return;
+    }
+    if (key !== player.toLowerCase()) {
+      setLoaded(new Map());
+      setMonths([]);
+      setMonth('');
+      setDay('');
+    }
+    setPlayer(name.trim());
+    const url = new URL(location.href);
+    url.searchParams.set('player', key);
+    history.replaceState(history.state, '', url);
+    run('Loading archives…', async (signal) => {
+      const found = await archive.months(key, true, signal);
+      signal.throwIfAborted();
+      setMonths(found);
+      setMonth((current) => current || found[0] || '');
+      return found.length ? load(key, found, signal, Math.max(12, Math.floor(innerHeight / 34)), true) : 'No archived games.';
+    });
+  }
+
+  useEffect(() => {
+    if (name) loadPlayer();
+    return () => active.current?.abort();
+  }, []);
+
+  function loadMonths(wanted: string[]) {
+    if (wanted.length) run('Loading archives…', (signal) => load(player, wanted, signal));
+  }
+
+  const missing = months.filter((m) => !loaded.has(m));
+
+  function chooseDay(value: string) {
+    setDay(value);
+    if (value) {
+      const wanted = dayMonths(value);
+      loadMonths(missing.filter((m) => wanted.has(m)));
+    }
+  }
+
+  const games = useMemo(() => merge(loaded.values()), [loaded]);
+  const rows = useMemo(
+    () =>
+      games
+        .map((game) => row(game, player.toLowerCase()))
+        .filter(
+          (r) =>
+            r.finished.startsWith(day) &&
+            (!result || r.result === result) &&
+            (!side || r.side === side) &&
+            (!speed || r.speed === speed),
+        ),
+    [games, player, day, result, side, speed],
+  );
+
+  function open({ game: record, problem }: Row) {
+    if (problem) {
+      setStatus(problem);
+      return;
+    }
+    try {
+      const [game] = parse(record.pgn!);
+      for (const [header, { rating } = {}] of [['WhiteElo', record.white], ['BlackElo', record.black]] as const) {
+        if (rating !== undefined) game.headers.set(header, String(rating));
+      }
+      const review = new Review(game, sideFor(game, player) ?? 'white');
+      if (record.time_class) {
+        review.control = `${record.time_class[0].toUpperCase()}${record.time_class.slice(1)}  ${review.control}`;
+      }
+      onOpen(review);
+    } catch (error) {
+      setStatus((error as Error).message);
+    }
+  }
+
+  const list = [...loaded.keys()].sort().reverse().join(', ');
+  return (
+    <Shell account={player}>
+      <main className="workspace library">
+        <div className="row wrap">
+          <h1>{player ? `${player} / Recent games` : 'Review your Chess.com games'}</h1>
+          <span className="gap" />
+          <form
+            className="row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              loadPlayer();
+            }}
+          >
+            <input
+              aria-label="Chess.com username"
+              placeholder="Chess.com username"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button className={player ? '' : 'primary'}>
+              {player && name.trim().toLowerCase() === player.toLowerCase() ? 'Refresh' : 'Load games'}
+            </button>
+          </form>
+          <button className={player ? 'primary' : ''} onClick={() => dialog.current!.showModal()}>
+            Import PGN
+          </button>
+        </div>
+        {player && (
+          <>
+            <div className="row wrap">
+              <input
+                type="date"
+                aria-label="Local completion date"
+                value={day}
+                onChange={(event) => chooseDay(event.target.value)}
+              />
+              <Choice label="Result" all="All results" options={RESULTS} value={result} onChange={setResult} />
+              <Choice label="Color" all="Both sides" options={['White', 'Black']} value={side} onChange={setSide} />
+              <Choice label="Time class" all="All classes" options={SPEEDS} value={speed} onChange={setSpeed} />
+              <span className="gap" />
+              <select
+                aria-label="Archive month"
+                value={month}
+                disabled={!months.length}
+                onChange={(event) => {
+                  setMonth(event.target.value);
+                  loadMonths([event.target.value]);
+                }}
+              >
+                {months.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <button disabled={!missing.length} onClick={() => loadMonths(missing.slice(0, 1))}>
+                Load older games
+              </button>
+              <button
+                disabled={!month}
+                onClick={() =>
+                  run('Downloading…', async (signal) => {
+                    const pgn = await archive.pgn(player, month, signal);
+                    signal.throwIfAborted();
+                    saveFile(`${player}-${month.replace('/', '-')}.pgn`, pgn);
+                    return 'Monthly PGN saved.';
+                  })
+                }
+              >
+                Monthly PGN
+              </button>
+            </div>
+            <p className="muted" title={list}>
+              {rows.length} games · Loaded {loaded.size}/{months.length} months
+            </p>
+            <div className="games">
+              <table aria-label="Recent games">
+                <thead>
+                  <tr>
+                    {['Finished', 'Side', 'Rating', 'Opponent', 'Their rating', 'Result', 'Class', 'Clock', ''].map(
+                      (title) => (
+                        <th key={title} scope="col">
+                          {title}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={r.game.url ?? i} onClick={() => open(r)}>
+                      <td>{r.finished}</td>
+                      <td>{r.side}</td>
+                      <td>{r.rating}</td>
+                      <td>{r.opponent}</td>
+                      <td>{r.theirRating}</td>
+                      <td data-result={r.result}>{r.result}</td>
+                      <td>{r.speed}</td>
+                      <td>{r.clock}</td>
+                      <td>
+                        {r.problem || <button aria-label={`Review game against ${r.opponent}, ${r.finished}`}>Review</button>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {!player && (
+          <p className="muted">
+            Enter a username to load public games, or import a PGN. Stockfish runs on this computer, so your games are
+            never uploaded.
+          </p>
+        )}
+        <p role="status">{status}</p>
+      </main>
+      <dialog ref={dialog} aria-label="Import PGN" className="card">
+        <div className="row">
+          <h2>Import PGN</h2>
+          <span className="gap" />
+          <button onClick={() => dialog.current!.close()}>Close</button>
+        </div>
+        <OpenGame
+          player={player}
+          onOpen={(review) => {
+            dialog.current!.close();
+            onOpen(review);
+          }}
+        />
+      </dialog>
+    </Shell>
+  );
+}
+
+interface ChoiceProps {
+  label: string;
+  all: string;
+  options: string[];
+  value: string;
+  onChange: (value: string) => void;
+}
+
+function Choice({ label, all, options, value, onChange }: ChoiceProps) {
+  return (
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{all}</option>
+      {options.map((option) => (
+        <option key={option}>{option}</option>
+      ))}
+    </select>
+  );
+}

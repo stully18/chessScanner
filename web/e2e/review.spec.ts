@@ -14,6 +14,7 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 async function open(page: Page, pgn: string, side = 'Ben') {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Import PGN' }).click();
   await page.getByLabel('Or paste a PGN').fill(pgn);
   await page.getByRole('radio', { name: side }).check();
   await page.getByRole('button', { name: 'Review game' }).click();
@@ -122,11 +123,13 @@ test('keeps replay and export working without an engine', async ({ page }) => {
 
 test('explains a bad PGN and can switch games mid-analysis', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Import PGN' }).click();
   await page.getByLabel('Or paste a PGN').fill('1. e5 *');
   await expect(page.getByRole('alert')).toHaveText(/Illegal move e5/);
   await open(page, GAME);
   await page.keyboard.press('ArrowRight');
   await page.getByRole('button', { name: '← Library' }).click();
+  await page.getByRole('button', { name: 'Import PGN' }).click();
   await page.getByLabel('Or paste a PGN').fill('1. d4 d5 *');
   await page.getByRole('button', { name: 'Review game' }).click();
   await complete(page);

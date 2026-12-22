@@ -1,13 +1,13 @@
 import type { Color } from 'chessops/types';
 import { useState } from 'react';
 
-import { parse, type PgnGame, Review } from './review.ts';
+import { parse, type PgnGame, Review, sideFor } from './review.ts';
 
 const name = ({ headers }: PgnGame, i: number) =>
   `${i + 1}. ${headers.get('White')} – ${headers.get('Black')}   ${headers.get('Result')}`;
 
 /** Paste or open a PGN, then choose the game and the side to sit on. */
-export function OpenGame({ onOpen }: { onOpen: (review: Review) => void }) {
+export function OpenGame({ player, onOpen }: { player: string; onOpen: (review: Review) => void }) {
   const [text, setText] = useState('');
   const [games, setGames] = useState<PgnGame[]>([]);
   const [chosen, setChosen] = useState(0);
@@ -26,9 +26,18 @@ export function OpenGame({ onOpen }: { onOpen: (review: Review) => void }) {
   function read(pgn: string) {
     setText(pgn);
     setGames([]);
-    setChosen(0);
-    if (pgn.trim()) attempt(() => setGames(parse(pgn)));
-    else setError('');
+    setError('');
+    if (!pgn.trim()) return;
+    attempt(() => {
+      const found = parse(pgn);
+      setGames(found);
+      choose(0, found);
+    });
+  }
+
+  function choose(i: number, from = games) {
+    setChosen(i);
+    setSide((current) => sideFor(from[i], player) ?? current);
   }
 
   return (
@@ -58,7 +67,7 @@ export function OpenGame({ onOpen }: { onOpen: (review: Review) => void }) {
       {games.length > 1 && (
         <label>
           Game
-          <select value={chosen} onChange={(event) => setChosen(Number(event.target.value))}>
+          <select value={chosen} onChange={(event) => choose(Number(event.target.value))}>
             {games.map((game, i) => (
               <option key={i} value={i}>
                 {name(game, i)}

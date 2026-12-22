@@ -173,7 +173,8 @@ export class Review {
   /** Numbered SAN, with "Start" at index 0. */
   readonly moves = ['Start'];
   readonly clocks: Clocks[];
-  readonly control: string;
+  /** The time control as shown, such as 10+5. */
+  control: string;
   readonly result: string;
   cursor = 0;
   scores = new Map<number, Score>();
