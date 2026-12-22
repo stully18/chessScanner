@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { display, type Review, type Score, TURNS } from './review.ts';
-import { GRADES } from './ui.tsx';
+import { GRADES, usePhone } from './ui.tsx';
 
 const HEIGHT = 104;
 const MIDDLE = HEIGHT / 2;
@@ -13,6 +13,7 @@ const pawns = ({ cp, mate, result }: Score) => {
 };
 
 export function Momentum({ review, focus, onSelect }: { review: Review; focus: number; onSelect: (n: number) => void }) {
+  const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(480);
   const [hover, setHover] = useState<number | null>(null);
@@ -88,7 +89,7 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
       <div className="row small">
         <span className="muted">
           {hover === null
-            ? 'Click the chart to jump to a move'
+            ? `${phone ? 'Tap' : 'Click'} the chart to jump to a move`
             : `${review.moves[hover]}   ${hovered ? display(hovered) : 'Pending'}   ${review.labels.get(hover) ?? ''}`}
         </span>
         <span className="gap" />

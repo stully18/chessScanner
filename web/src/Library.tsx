@@ -4,11 +4,14 @@ import { Archive, type ArchiveGame, dayMonths, merge, playerKey, type Row, row }
 import { Icon } from './icons.tsx';
 import { OpenGame } from './OpenGame.tsx';
 import { parse, Review, sideFor } from './review.ts';
-import { type Account, Badge, saveFile } from './ui.tsx';
+import { type Account, Badge, saveFile, usePhone } from './ui.tsx';
 
 interface Props {
   onOpen: (review: Review, games: () => ArchiveGame[]) => void;
   onAccount: (account: Account | undefined) => void;
+  /** Whether a phone shows the username box of a loaded player. */
+  renaming: boolean;
+  onRenaming: (renaming: boolean) => void;
 }
 
 const RESULTS = ['Win', 'Draw', 'Loss', 'Unknown'];
@@ -16,7 +19,8 @@ const SPEEDS = ['bullet', 'blitz', 'rapid', 'daily', 'classical'];
 const RESULT_COLORS = { Win: '#34D399', Loss: '#F87171', Draw: '#BBCAC6', Unknown: '#859490' };
 const archive = new Archive();
 
-export function Library({ onOpen, onAccount }: Props) {
+export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
+  const phone = usePhone();
   const [name, setName] = useState(() => new URLSearchParams(location.search).get('player') ?? '');
   const [player, setPlayer] = useState('');
   const [months, setMonths] = useState<string[]>([]);
@@ -27,6 +31,7 @@ export function Library({ onOpen, onAccount }: Props) {
   const [side, setSide] = useState('');
   const [speed, setSpeed] = useState('');
   const [opponent, setOpponent] = useState('');
+  const [more, setMore] = useState(false);
   const [status, setStatus] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
@@ -60,7 +65,7 @@ export function Library({ onOpen, onAccount }: Props) {
     return 'Archive ready · Recent games may be delayed.';
   }
 
-  function loadPlayer() {
+  function loadPlayer(name: string) {
     let key: string;
     try {
       key = playerKey(name);
@@ -68,19 +73,26 @@ export function Library({ onOpen, onAccount }: Props) {
       setStatus((error as Error).message);
       return;
     }
-    if (key !== player.toLowerCase()) {
+    const changed = key !== player.toLowerCase();
+    if (changed) {
       setLoaded(new Map());
       setMonths([]);
       setMonth('');
       setDay('');
     }
+    setName(name.trim());
     setPlayer(name.trim());
     const url = new URL(location.href);
     url.searchParams.set('player', key);
     history.replaceState(history.state, '', url);
     run('Loading archives…', async (signal) => {
-      const found = await archive.months(key, true, signal);
+      const found = await archive.months(key, true, signal).catch((error) => {
+        // The name may be misspelled, so offer to fix it.
+        if (changed && !signal.aborted) onRenaming(true);
+        throw error;
+      });
       signal.throwIfAborted();
+      onRenaming(false);
       setMonths(found);
       setMonth((current) => current || found[0] || '');
       return found.length ? load(key, found, signal, Math.max(12, Math.floor(innerHeight / 34)), true) : 'No archived games.';
@@ -88,7 +100,7 @@ export function Library({ onOpen, onAccount }: Props) {
   }
 
   useEffect(() => {
-    if (name) loadPlayer();
+    if (name) loadPlayer(name);
     return () => active.current?.abort();
   }, []);
 
@@ -148,46 +160,131 @@ export function Library({ onOpen, onAccount }: Props) {
   const [wins, draws, losses] = [count('Win'), count('Draw'), count('Loss')];
   const decided = wins + draws + losses;
   const list = [...loaded.keys()].sort().reverse().join(', ');
+  const usernameForm = (
+    <form
+      className="row"
+      onSubmit={(event) => {
+        event.preventDefault();
+        loadPlayer(name);
+      }}
+    >
+      <label className="field">
+        <Icon name="person" />
+        <input
+          aria-label="Chess.com username"
+          placeholder="Chess.com username"
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </label>
+      <button className={player ? '' : 'primary'}>
+        {player && name.trim().toLowerCase() === player.toLowerCase() ? (
+          <>
+            <Icon name="refresh" className="teal" /> Refresh
+          </>
+        ) : (
+          'Load games'
+        )}
+      </button>
+    </form>
+  );
+  const older = (
+    <button disabled={!missing.length} onClick={() => loadMonths(missing.slice(0, 1))}>
+      Load older games
+    </button>
+  );
+  const review = (r: Row) =>
+    r.problem ? (
+      <span className="muted">{r.problem}</span>
+    ) : (
+      <button aria-label={`Review game against ${r.opponent}, ${r.finished}`}>
+        <Icon name="play" className="teal" /> Review
+      </button>
+    );
+  const table = (
+    <table aria-label="Recent games">
+      <thead>
+        <tr>
+          {['Finished · local', 'Side', 'Opponent', 'Result', 'Class · Clock', 'Review'].map((title) => (
+            <th key={title} scope="col">
+              {title}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={r.game.url ?? i} onClick={() => open(r)}>
+            <td className="muted mono">{r.finished}</td>
+            <td>
+              <span className={`dot ${r.side.toLowerCase()}`} aria-hidden="true" /> {r.side}{' '}
+              <span className="muted mono">{r.rating}</span>
+            </td>
+            <td>
+              <b>{r.opponent}</b> <span className="muted mono">{r.theirRating}</span>
+            </td>
+            <td>
+              <Badge color={RESULT_COLORS[r.result]}>{r.result}</Badge>
+            </td>
+            <td className="muted mono">
+              {r.speed} · {r.clock}
+            </td>
+            <td>{review(r)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  const cards = (
+    <ul aria-label="Recent games">
+      {rows.map((r, i) => (
+        <li key={r.game.url ?? i} className="card" onClick={() => open(r)}>
+          <div className="row">
+            <b className="heading">{r.opponent}</b>
+            <span className="muted mono">{r.theirRating}</span>
+            <span className="gap" />
+            <Badge color={RESULT_COLORS[r.result]}>{r.result}</Badge>
+          </div>
+          <div className="row muted">
+            <span className={`dot ${r.side.toLowerCase()}`} aria-hidden="true" />
+            <span>
+              {r.side} ({r.rating})
+            </span>
+            <span className="gap" />
+            <span className="mono">{r.finished}</span>
+          </div>
+          <div className="row footer">
+            <span className="muted mono">
+              {r.speed} · {r.clock}
+            </span>
+            <span className="gap" />
+            {review(r)}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
       <main className="workspace library">
         <div className="row wrap titlebar">
-          <h1>{player ? `${player} / Recent games` : 'Review your Chess.com games'}</h1>
+          <h1>{!player ? 'Review your Chess.com games' : phone ? 'Recent games' : `${player} / Recent games`}</h1>
           {player && (
             <span className="muted mono" title={list}>
-              {games.length} games · Loaded {loaded.size}/{months.length} months
+              {games.length} games · {!phone && 'Loaded '}
+              {loaded.size}/{months.length} months
             </span>
           )}
           <span className="gap" />
-          <form
-            className="row"
-            onSubmit={(event) => {
-              event.preventDefault();
-              loadPlayer();
-            }}
-          >
-            <label className="field">
-              <Icon name="person" />
-              <input
-                aria-label="Chess.com username"
-                placeholder="Chess.com username"
-                autoCapitalize="none"
-                autoComplete="off"
-                spellCheck={false}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <button className={player ? '' : 'primary'}>
-              {player && name.trim().toLowerCase() === player.toLowerCase() ? (
-                <>
-                  <Icon name="refresh" className="teal" /> Refresh
-                </>
-              ) : (
-                'Load games'
-              )}
+          {(!phone || !player || renaming) && usernameForm}
+          {phone && player && (
+            <button className="square" aria-label="Refresh games" onClick={() => loadPlayer(player)}>
+              <Icon name="refresh" className="teal" />
             </button>
-          </form>
+          )}
           <button className={player ? 'primary' : ''} onClick={() => dialog.current!.showModal()}>
             <Icon name="upload" /> Import PGN
           </button>
@@ -213,7 +310,7 @@ export function Library({ onOpen, onAccount }: Props) {
                 </span>
               </div>
             </section>
-            <section className="card row wrap filters" aria-label="Filter games">
+            <section className={`card row wrap filters${more ? ' more' : ''}`} aria-label="Filter games">
               <label className="field">
                 <Icon name="search" />
                 <input
@@ -229,16 +326,18 @@ export function Library({ onOpen, onAccount }: Props) {
               </label>
               <input
                 type="date"
+                className="extra"
                 aria-label="Local completion date"
                 value={day}
                 onChange={(event) => chooseDay(event.target.value)}
               />
               <Choice label="Result" all="All results" options={RESULTS} value={result} onChange={setResult} />
               <Choice label="Color" all="Both sides" options={['White', 'Black']} value={side} onChange={setSide} />
-              <Choice label="Time class" all="All classes" options={SPEEDS} value={speed} onChange={setSpeed} />
+              <Choice label="Time class" className="extra" all="All classes" options={SPEEDS} value={speed} onChange={setSpeed} />
               <span className="gap" />
               <select
                 aria-label="Archive month"
+                className="extra"
                 value={month}
                 disabled={!months.length}
                 onChange={(event) => {
@@ -250,10 +349,9 @@ export function Library({ onOpen, onAccount }: Props) {
                   <option key={m}>{m}</option>
                 ))}
               </select>
-              <button disabled={!missing.length} onClick={() => loadMonths(missing.slice(0, 1))}>
-                Load older games
-              </button>
+              {!phone && older}
               <button
+                className="extra"
                 disabled={!month}
                 onClick={() =>
                   run('Downloading…', async (signal) => {
@@ -266,12 +364,18 @@ export function Library({ onOpen, onAccount }: Props) {
               >
                 Monthly PGN
               </button>
+              {phone && (
+                <button className="quiet toggle" aria-expanded={more} onClick={() => setMore(!more)}>
+                  {more ? 'Fewer filters' : 'More filters'}
+                  {!more && !!(day || speed) && ` · ${Number(!!day) + Number(!!speed)} on`}
+                </button>
+              )}
             </section>
           </>
         )}
         {!player && (
           <p className="card muted">
-            Enter a username to load public games, or import a PGN. Stockfish runs on this computer, so your games are
+            Enter a username to load public games, or import a PGN. Stockfish runs on this device, so your games are
             never uploaded.
           </p>
         )}
@@ -280,49 +384,11 @@ export function Library({ onOpen, onAccount }: Props) {
         </p>
         {player && (
           <div className="card games">
-            <table aria-label="Recent games">
-              <thead>
-                <tr>
-                  {['Finished · local', 'Side', 'Opponent', 'Result', 'Class · Clock', 'Review'].map((title) => (
-                    <th key={title} scope="col">
-                      {title}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={r.game.url ?? i} onClick={() => open(r)}>
-                    <td className="muted mono">{r.finished}</td>
-                    <td>
-                      <span className={`dot ${r.side.toLowerCase()}`} aria-hidden="true" /> {r.side}{' '}
-                      <span className="muted mono">{r.rating}</span>
-                    </td>
-                    <td>
-                      <b>{r.opponent}</b> <span className="muted mono">{r.theirRating}</span>
-                    </td>
-                    <td>
-                      <Badge color={RESULT_COLORS[r.result]}>{r.result}</Badge>
-                    </td>
-                    <td className="muted mono">
-                      {r.speed} · {r.clock}
-                    </td>
-                    <td>
-                      {r.problem ? (
-                        <span className="muted">{r.problem}</span>
-                      ) : (
-                        <button aria-label={`Review game against ${r.opponent}, ${r.finished}`}>
-                          <Icon name="play" className="teal" /> Review
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {phone ? cards : table}
             {!rows.length && games.length > 0 && <p className="muted empty">No loaded games match these filters.</p>}
           </div>
         )}
+        {phone && missing.length > 0 && older}
       </main>
       <dialog ref={dialog} aria-label="Import PGN" className="card">
         <div className="row">
@@ -344,15 +410,16 @@ export function Library({ onOpen, onAccount }: Props) {
 
 interface ChoiceProps {
   label: string;
+  className?: string;
   all: string;
   options: string[];
   value: string;
   onChange: (value: string) => void;
 }
 
-function Choice({ label, all, options, value, onChange }: ChoiceProps) {
+function Choice({ label, className, all, options, value, onChange }: ChoiceProps) {
   return (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+    <select aria-label={label} className={className} value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="">{all}</option>
       {options.map((option) => (
         <option key={option}>{option}</option>

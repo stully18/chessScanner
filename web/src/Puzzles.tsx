@@ -160,7 +160,7 @@ export function Puzzles() {
           </button>
         </div>
         <label className="field">
-          Difficulty:
+          <span className="wide-only">Difficulty:</span>
           <select
             aria-label="Random puzzle difficulty"
             value={difficulty}
@@ -223,8 +223,10 @@ export function Puzzles() {
                     <button disabled={loading || !!hint} onClick={showHint}>
                       <Icon name="hint" className="teal" /> Hint
                     </button>
-                    <button disabled={loading} onClick={showSolution}>
-                      <Icon name="show" className="orange" /> Show solution
+                    <button aria-label="Show solution" disabled={loading} onClick={showSolution}>
+                      <Icon name="show" className="orange" />
+                      <span className="wide-only">Show solution</span>
+                      <span className="phone-only">Solution</span>
                     </button>
                   </>
                 )}
@@ -238,7 +240,7 @@ export function Puzzles() {
               </div>
             )}
           </section>
-          <section className="card" aria-label="This session">
+          <section className="card session-card" aria-label="This session">
             <h2>This session</h2>
             <dl className="session">
               <div title="Puzzles you finished yourself">

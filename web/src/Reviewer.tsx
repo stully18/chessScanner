@@ -12,7 +12,7 @@ import { Momentum } from './Momentum.tsx';
 import { Moves } from './Moves.tsx';
 import { archiveCounts, summary } from './popularity.ts';
 import { display, expected, follow, type Grade, type Ply, type Review, sanLine, TURNS } from './review.ts';
-import { Badge, GRADES, saveFile, still } from './ui.tsx';
+import { Badge, GRADES, saveFile, still, usePhone } from './ui.tsx';
 
 const NAME = { white: 'White', black: 'Black' } as const;
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
@@ -26,6 +26,7 @@ interface Props {
 }
 
 export function Reviewer({ review: r, games, onBack }: Props) {
+  const phone = usePhone();
   const [, render] = useReducer((n: number) => n + 1, 0);
   const [bottom, setBottom] = useState(r.side);
   const [before, setBefore] = useState(false);
@@ -164,7 +165,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const clocks = r.branch ? undefined : r.clocks[before ? n - 1 : n];
 
   const failed = status.startsWith('Analysis unavailable');
-  let takeaway = 'Use ← and → to replay the game, or move a piece to try a variation.';
+  let takeaway = `${phone ? 'Tap the arrows' : 'Use ← and →'} to replay the game, or move a piece to try a variation.`;
   if (r.branch) {
     takeaway = `From ply ${r.origin} · ${sanLine(r.positions[r.origin], r.branch.moves.slice(r.origin))}`;
   } else if (n) {
@@ -203,20 +204,20 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   return (
     <main className="workspace">
       <div className="row titlebar">
-        <button className="quiet" onClick={onBack}>
-          <Icon name="back" /> Library
+        <button className="quiet back" aria-label="Back to Library" onClick={onBack}>
+          <Icon name="back" /> <span className="wide-only">Library</span>
         </button>
         <h1 title={`${h('White')} vs. ${h('Black')}`}>
-          {h('White')} vs. {h('Black')}
+          {phone ? `vs. ${h(NAME[other(r.side)])}` : `${h('White')} vs. ${h('Black')}`}
         </h1>
         {r.control && <span className="chip">{r.control}</span>}
-        <span role="status" className={status === 'Review complete' ? 'badge done' : 'progress'}>
+        <span role="status" className={status === 'Review complete' ? 'badge done' : failed ? 'progress failed' : 'progress'}>
           {status === 'Review complete' && <Icon name="verified" />}
           {status}
         </span>
         <span className="gap" />
-        <button onClick={() => saveFile('game.pgn', makePgn(r.game))}>
-          <Icon name="download" className="teal" /> Export PGN
+        <button className="export" aria-label="Export PGN" onClick={() => saveFile('game.pgn', makePgn(r.game))}>
+          <Icon name="download" className="teal" /> <span className="wide-only">Export PGN</span>
         </button>
       </div>
       <div className="body">
@@ -238,6 +239,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               label="Previous turning point"
               keys="Ctrl+Left"
               icon="previousTurn"
+              turn
               disabled={r.jump(-1) === undefined}
               onClick={() => step(-1, true)}
             />
@@ -247,6 +249,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               label="Next turning point"
               keys="Ctrl+Right"
               icon="nextTurn"
+              turn
               disabled={r.jump(1) === undefined}
               onClick={() => step(1, true)}
             />
@@ -258,8 +261,14 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               onClick={() => seek(last)}
             />
             <span className="gap" />
-            <button aria-pressed={before} disabled={!n || !!r.branch} onClick={toggle}>
-              <Icon name="history" className="teal" /> {before ? 'After move' : 'Before move'} <kbd>B</kbd>
+            <button
+              aria-label={before ? 'After move' : 'Before move'}
+              aria-pressed={before}
+              disabled={!n || !!r.branch}
+              onClick={toggle}
+            >
+              <Icon name="history" className="teal" />
+              <span className="wide-only">{before ? 'After move' : 'Before move'}</span> <kbd>B</kbd>
             </button>
             <button aria-label="Flip board" title="Flip board (F)" onClick={flip}>
               <Icon name="flip" /> <kbd>F</kbd>
@@ -405,19 +414,22 @@ interface NavProps {
   primary?: boolean;
   /** Shows the shortcut on the button. */
   wide?: boolean;
+  /** Goes to a turning point. Phones have room to say so. */
+  turn?: boolean;
   onClick: () => void;
 }
 
-function Nav({ label, keys, icon, disabled, primary, wide, onClick }: NavProps) {
+function Nav({ label, keys, icon, disabled, primary, wide, turn, onClick }: NavProps) {
   return (
     <button
-      className={primary ? 'nav primary' : 'nav'}
+      className={`nav${primary ? ' primary' : ''}${turn ? ' turn' : ''}`}
       aria-label={label}
       title={`${label} (${keys})`}
       disabled={disabled}
       onClick={onClick}
     >
       <Icon name={icon} />
+      {turn && <span className="phone-only">Turning point</span>}
       {wide && <kbd>{keys === 'Left' ? '←' : '→'}</kbd>}
     </button>
   );

@@ -25,6 +25,8 @@ export function App() {
   // The last opened game stays, so its tab can return to it.
   const [opened, setOpened] = useState<Opened | null>(null);
   const [account, setAccount] = useState<Account>();
+  // On phones the username box stays closed until the visitor taps their name.
+  const [renaming, setRenaming] = useState(false);
   // Leaving the library adds one history entry, so the browser's Back button returns to it.
   useEffect(() => {
     const close = () => setScreen('library');
@@ -48,9 +50,15 @@ export function App() {
       account={account ?? (opened && screen !== 'library' ? seated(opened.review) : undefined)}
       opened={!!opened}
       onSelect={show}
+      onRename={() => {
+        setRenaming(screen !== 'library' || !renaming);
+        if (screen !== 'library') show('library');
+      }}
     >
       <div hidden={screen !== 'library'}>
         <Library
+          renaming={renaming}
+          onRenaming={setRenaming}
           onAccount={setAccount}
           onOpen={(review, games) => {
             setOpened({ review, games });

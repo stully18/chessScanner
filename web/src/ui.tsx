@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 
 import { Icon, type IconName } from './icons.tsx';
 import type { Grade } from './review.ts';
@@ -66,11 +66,20 @@ interface ShellProps {
   /** Whether a game has been opened, so there is something to review. */
   opened: boolean;
   onSelect: (screen: Screen) => void;
+  /** Asks for another username. */
+  onRename: () => void;
   children: ReactNode;
 }
 
 /** The page frame, shared by every screen. */
-export function Shell({ screen, account, opened, onSelect, children }: ShellProps) {
+export function Shell({ screen, account, opened, onSelect, onRename, children }: ShellProps) {
+  const phone = usePhone();
+  const chip = account && (
+    <>
+      <span className="name">{account.name}</span>
+      {account.rating && <span className="rating">{account.rating}</span>}
+    </>
+  );
   return (
     <div className="shell">
       <header className="top">
@@ -96,12 +105,14 @@ export function Shell({ screen, account, opened, onSelect, children }: ShellProp
               );
             })}
           </nav>
-          {account && (
-            <span className="account">
-              <span className="name">{account.name}</span>
-              {account.rating && <span className="rating">{account.rating}</span>}
-            </span>
-          )}
+          {chip &&
+            (phone ? (
+              <button className="account" title="Change username" onClick={onRename}>
+                {chip}
+              </button>
+            ) : (
+              <span className="account">{chip}</span>
+            ))}
         </div>
       </header>
       {children}
@@ -117,6 +128,16 @@ export function saveFile(name: string, content: BlobPart) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+// The same width as the phone layout in style.css.
+const PHONE = matchMedia('(max-width: 640px)');
+const watch = (changed: () => void) => {
+  PHONE.addEventListener('change', changed);
+  return () => PHONE.removeEventListener('change', changed);
+};
+
+/** Whether the page uses its phone layout. Style alone covers most of it; this is for different content. */
+export const usePhone = () => useSyncExternalStore(watch, () => PHONE.matches);
 
 /** Whether the visitor asked their system for less motion. */
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

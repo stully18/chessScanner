@@ -166,9 +166,14 @@ function Evaluation({ score, bottom }: { score: Score | null; bottom: Color }) {
   // The number sits at the end of the side that is ahead, where the bar is widest behind it.
   const ahead = white >= 0.5 ? 'white' : 'black';
   return (
-    <div className="eval" role="img" aria-label={`White's expected score ${Math.round(white * 100)}%`}>
-      <div style={{ height: `${white * 100}%`, [bottom === 'white' ? 'bottom' : 'top']: 0 }} />
-      {score && <span className={ahead} style={{ [bottom === ahead ? 'bottom' : 'top']: 4 }}>{brief(score)}</span>}
+    <div
+      className={`eval ${bottom}-below ${ahead}-ahead`}
+      style={{ '--share': `${white * 100}%` }}
+      role="img"
+      aria-label={`White's expected score ${Math.round(white * 100)}%`}
+    >
+      <div />
+      {score && <span>{brief(score)}</span>}
     </div>
   );
 }
@@ -176,6 +181,7 @@ function Evaluation({ score, bottom }: { score: Score | null; bottom: Color }) {
 declare module 'react' {
   interface CSSProperties {
     '--grade'?: string;
+    '--share'?: string;
   }
   namespace JSX {
     interface IntrinsicElements {
