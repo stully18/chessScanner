@@ -40,7 +40,24 @@ async function move(page: Page, from: string, to: string, bottom: 'white' | 'bla
 async function squareOf(page: Page, name: string, tag = 'piece') {
   const board = (await page.locator('cg-board').boundingBox())!;
   const box = (await page.locator(`cg-board ${tag}.${name}:visible`).boundingBox())!;
-  return [Math.round(((box.x - board.x) * 8) / board.width), Math.round(((box.y - board.y) * 8) / board.height)];
+  // Adding 0 turns -0 into 0, which a piece at the edge gives while it shakes.
+  return [Math.round(((box.x - board.x) * 8) / board.width) + 0, Math.round(((box.y - board.y) * 8) / board.height) + 0];
+}
+
+const missed = (page: Page) => page.locator('cg-board square.missed:visible');
+
+/** Makes a wrong move and waits until the board accepts another. */
+async function miss(page: Page, act: () => Promise<void>) {
+  // The status can change a frame before the square is drawn, so watch every frame from the start.
+  const marked = page.waitForFunction(() =>
+    [...document.querySelectorAll('cg-board square.missed')].some((square) =>
+      square.checkVisibility({ visibilityProperty: true }),
+    ),
+  );
+  await act();
+  await marked;
+  await expect(status(page)).toHaveText('Incorrect move. Try again.');
+  await expect(missed(page)).toHaveCount(0);
 }
 
 test('solves a puzzle, after a wrong move that goes back', async ({ page }) => {
@@ -51,8 +68,7 @@ test('solves a puzzle, after a wrong move that goes back', async ({ page }) => {
   await expect(page.getByText('Rating 1500')).toBeVisible();
   await expect(page.getByText('Daily puzzle')).toBeVisible();
 
-  await move(page, 'e2', 'e7');
-  await expect(status(page)).toHaveText('Incorrect move. Try again.');
+  await miss(page, () => move(page, 'e2', 'e7'));
   await expect.poll(() => squareOf(page, 'white.queen')).toEqual([4, 6]);
 
   await move(page, 'e2', 'e8');
@@ -64,7 +80,6 @@ test('solves a puzzle, after a wrong move that goes back', async ({ page }) => {
 });
 
 const MISS = puzzle('6k1/5ppp/8/8/8/8/p3QPPP/4R1K1 w - - 0 1', ['e2e8']);
-const missed = (page: Page) => page.locator('cg-board square.missed:visible');
 const cross = (page: Page) => page.locator('.miss-icon');
 /** Whether the script-driven shake is running on a piece. */
 const shaking = (page: Page) =>
@@ -152,10 +167,8 @@ test('highlights the piece to move when asked for a hint', async ({ page }) => {
   await expect(status(page)).toHaveText('Hint: move the queen on e2.');
   await expect.poll(() => squareOf(page, 'best-from', 'square')).toEqual([4, 6]);
   await expect(hint).toBeDisabled();
-  await move(page, 'e2', 'e7');
-  await expect(status(page)).toHaveText('Incorrect move. Try again.');
+  await miss(page, () => move(page, 'e2', 'e7'));
   await expect(lit).toHaveCount(1);
-  await expect(missed(page)).toHaveCount(0);
 
   await move(page, 'e2', 'e8');
   await expect(status(page)).toHaveText(/Correct/);
@@ -192,10 +205,8 @@ test('seats Black at the bottom and takes only the right promotion', async ({ pa
   await expect(page.locator('.squares .cg-wrap')).toHaveClass(/orientation-black/);
 
   await move(page, 'h2', 'h1', 'black');
-  await page.getByRole('button', { name: 'queen' }).click();
-  await expect(status(page)).toHaveText('Incorrect move. Try again.');
+  await miss(page, () => page.getByRole('button', { name: 'queen' }).click());
   await expect(page.getByRole('dialog', { name: 'Promote to' })).toHaveCount(0);
-  await expect(missed(page)).toHaveCount(0);
   await expect(page.locator('cg-board piece.black.pawn')).toHaveCount(1);
   await move(page, 'h2', 'h1', 'black');
   await page.getByRole('button', { name: 'knight' }).click();
