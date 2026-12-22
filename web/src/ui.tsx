@@ -13,6 +13,21 @@ export const GRADES: Record<Grade, string> = {
   'Found mate': '#22D3EE',
 };
 
+const text = (glyphs: string) =>
+  `<text x="82" y="19" text-anchor="middle" dominant-baseline="central" font-size="27" font-weight="800">${glyphs}</text>`;
+
+/** What the board draws on the moved piece, inside a circle at (82, 18) with radius 19. */
+export const ICONS: Record<Grade, string> = {
+  Best: '<path d="M82 7l3.2 7.2 7.8.8-5.9 5.2 1.7 7.7-6.8-4-6.8 4 1.7-7.7-5.9-5.2 7.8-.8z"/>',
+  Good: '<path d="M74 18.5l5.5 5.5 10.5-11" fill="none" stroke="#09100d" stroke-width="4.5"/>',
+  Inaccuracy: text('?!'),
+  Mistake: text('?'),
+  Blunder: text('??'),
+  'Allows mate': text('??'),
+  'Missed mate': text('?'),
+  'Found mate': text('#'),
+};
+
 export function Badge({ children, color }: { children: ReactNode; color: string }) {
   return (
     <span className="badge" style={{ background: color }}>

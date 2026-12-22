@@ -69,15 +69,36 @@ test('replays, grades and compares a game', async ({ page }, info) => {
   await page.keyboard.press('Control+ArrowRight');
   await expect(title(page)).toHaveText('3... Nf6');
 
+  // The better move and the grade show without pressing anything.
+  const lines = page.locator('.cg-shapes line');
+  const icon = page.locator('.grade-icon');
+  await expect(lines).toHaveCount(1);
+  await expect(icon).toHaveText('??');
+  await expect(icon).toHaveAttribute('opacity', '1');
+  await expect(page.locator('square.best-from:visible')).toHaveCount(1);
+
   await page.keyboard.press('b');
   await expect(page.getByRole('button', { name: /After move/ })).toBeVisible();
-  await expect(page.locator('.cg-shapes line')).toHaveCount(2);
+  await expect(lines).toHaveCount(2);
+  await expect(icon).toHaveCount(0);
   await page.keyboard.press('b');
-  await expect(page.locator('.cg-shapes line')).toHaveCount(0);
+  await expect(lines).toHaveCount(1);
 
   const plot = (await page.locator('.plot').boundingBox())!;
   await page.mouse.click(plot.x + plot.width - 9, plot.y + 20);
   await expect(title(page)).toHaveText('4. Qxf7#');
+  // The best move was played, so there is nothing better to point at.
+  await expect(lines).toHaveCount(0);
+  await expect(page.locator('square.best-from:visible')).toHaveCount(0);
+  await expect(icon).toHaveCount(1);
+
+  // A variation starts clean.
+  await page.getByRole('button', { name: /3\.\.\. Nf6 Allows mate/ }).click();
+  await expect(lines).toHaveCount(1);
+  await drag(page, 'd2', 'd3', 'black');
+  await expect(title(page)).toHaveText('Variation');
+  await expect(lines).toHaveCount(0);
+  await expect(icon).toHaveCount(0);
 });
 
 test('enters and leaves variations while analysis runs', async ({ page }) => {

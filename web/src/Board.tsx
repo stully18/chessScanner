@@ -8,7 +8,8 @@ import type { Color, Role } from 'chessops/types';
 import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
-import { type Ply, terminal } from './review.ts';
+import { type Grade, type Ply, terminal } from './review.ts';
+import { GRADES, ICONS } from './ui.tsx';
 
 export interface Arrow {
   uci: string;
@@ -19,6 +20,8 @@ interface Props {
   ply: Ply;
   bottom: Color;
   arrows: Arrow[];
+  /** Colors the last move and puts an icon on the piece. A provisional grade gets a faded icon. */
+  grade?: { label: Grade; provisional: boolean };
   /** White's expected score, from 0 to 1. Without it there is no evaluation bar. */
   white?: number;
   animate: boolean;
@@ -40,7 +43,14 @@ const shape = ({ uci, kind }: Arrow): DrawShape => {
   return { orig, dest, brush: kind === 'best' ? 'green' : 'red' };
 };
 
-export function Board({ ply, bottom, arrows, white, animate, disabled, onMove }: Props) {
+const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>): DrawShape => ({
+  orig: square,
+  customSvg: {
+    html: `<g class="grade-icon" opacity="${provisional ? 0.65 : 1}"><circle cx="82" cy="18" r="19" fill="${GRADES[label]}" stroke="#09100d" stroke-width="3"/>${ICONS[label]}</g>`,
+  },
+});
+
+export function Board({ ply, bottom, arrows, grade, white, animate, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const board = useRef<Api | null>(null);
   const [promotion, setPromotion] = useState<string | null>(null);
@@ -101,7 +111,13 @@ export function Board({ ply, bottom, arrows, white, animate, disabled, onMove }:
   }, [ply, bottom, disabled]);
 
   const drawn = arrows.map(({ uci, kind }) => uci + kind).join();
-  useEffect(() => board.current!.setAutoShapes(arrows.map(shape)), [drawn, ply, bottom]);
+  useEffect(() => {
+    const last = ply.moves.at(-1);
+    const shapes = arrows.map(shape);
+    if (grade && last) shapes.push(icon(squares(last)[1], grade));
+    const from = arrows.filter(({ kind }) => kind === 'best').map(({ uci }) => [squares(uci)[0], 'best-from'] as const);
+    board.current!.set({ highlight: { custom: new Map(from) }, drawable: { autoShapes: shapes } });
+  }, [drawn, grade?.label, grade?.provisional, ply, bottom]);
 
   return (
     <div className="board-area">
@@ -111,7 +127,7 @@ export function Board({ ply, bottom, arrows, white, animate, disabled, onMove }:
             <div style={{ height: `${white * 100}%`, [bottom === 'white' ? 'bottom' : 'top']: 0 }} />
           </div>
         )}
-        <div className="squares">
+        <div className="squares" style={{ '--grade': grade && GRADES[grade.label] }}>
           <div ref={box} />
           {promotion && (
             <div className="promotion cg-wrap" role="dialog" aria-label="Promote to">
@@ -138,6 +154,9 @@ export function Board({ ply, bottom, arrows, white, animate, disabled, onMove }:
 }
 
 declare module 'react' {
+  interface CSSProperties {
+    '--grade'?: string;
+  }
   namespace JSX {
     interface IntrinsicElements {
       piece: { className: string };

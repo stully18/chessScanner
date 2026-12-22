@@ -131,13 +131,11 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const preferred = n ? best?.pv[0] : undefined;
   const preferredSan = preferred && sanLine(r.positions[n - 1], [preferred]).replace(/^\d+\.+ /, '');
   const differs = preferred !== undefined && preferred !== move;
-  const arrows: Arrow[] =
-    before && differs
-      ? [
-          { uci: move!, kind: 'played' },
-          { uci: preferred, kind: 'best' },
-        ]
-      : [];
+  const arrows: Arrow[] = [];
+  if (differs && !r.branch) {
+    if (before) arrows.push({ uci: move!, kind: 'played' });
+    arrows.push({ uci: preferred, kind: 'best' });
+  }
   const score = r.branch ? r.branchScore : before ? best : r.scores.get(n);
 
   const h = (key: string) => r.game.headers.get(key);
@@ -151,7 +149,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     takeaway = `${who} played ${r.san(n)}`;
     if (!preferredSan) takeaway += '.';
     else if (!differs) takeaway += ', Stockfish’s first choice.';
-    else takeaway += `. Stockfish preferred ${preferredSan}.${before ? '' : ' Press B to compare.'}`;
+    else takeaway += `. Stockfish preferred ${preferredSan}.`;
   }
 
   const source = r.branch || !n ? score : best;
@@ -192,6 +190,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               ply={shown}
               bottom={bottom}
               arrows={arrows}
+              grade={label && !before ? { label, provisional: checked === 'provisional' } : undefined}
               white={score ? expected(score, 'white') : 0.5}
               animate={animate}
               onMove={(uci) => vary(r.branch ? origin : before ? n - 1 : n, follow(shown, [uci]).ply)}
@@ -262,7 +261,9 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                 {!r.branch && preferredSan && (
                   <>
                     <span className="best">━ Best {preferredSan}</span>
-                    <span className="played">━ Played {r.san(n)}</span>
+                    <span className="played" style={{ color: label && !before ? GRADES[label] : undefined }}>
+                      ━ Played {r.san(n)}
+                    </span>
                   </>
                 )}
                 <span className="gap" />
