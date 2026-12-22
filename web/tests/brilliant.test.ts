@@ -29,8 +29,8 @@ it('ignores pawns, trades and safe moves', () => {
 });
 
 it('ignores a piece that was lost whatever the player did', () => {
-  // The rook and the bishop are both attacked by the pawn, and only one can move.
-  expect(given('[FEN "6k1/8/4p3/3p4/2B1R3/8/7P/4K3 w - - 0 1"]\n\n1. h3 *')).toBeUndefined();
+  // The pawn on d5 attacks the rook and the bishop, and White has no check to gain time.
+  expect(given('[FEN "1k6/8/4p3/3p4/2B1R3/8/7P/4K3 w - - 0 1"]\n\n1. h3 *')).toBeUndefined();
 });
 
 it('needs the sacrifice to be sound and better than the rest', () => {
