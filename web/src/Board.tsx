@@ -27,6 +27,8 @@ interface Props {
   /** Fills the evaluation bar. Null while it is unknown. Without it there is no bar. */
   score?: Score | null;
   animate: boolean;
+  /** How long a slide to a new position takes. */
+  slideMs?: number;
   disabled?: boolean;
   /** Returning false rejects the move: it is marked as wrong, and then the piece goes back. */
   onMove: (uci: string) => boolean | void;
@@ -35,7 +37,7 @@ interface Props {
 /** How long a rejected move stays on the board, and how long its piece takes to go back. */
 const MISS_MS = 650;
 const RETURN_MS = 250;
-/** How long any other move takes to slide. */
+/** How long any other move takes to slide, unless `slideMs` says otherwise. */
 const SLIDE_MS = 125;
 
 const PROMOTIONS: [Role, string][] = [
@@ -63,7 +65,7 @@ const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>) 
 const cross = (square: Key) =>
   badge(square, 'miss-icon', '#dc2626', '<path d="M75 11l14 14M89 11L75 25" stroke="#fff" stroke-width="5" stroke-linecap="round"/>');
 
-export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabled, onMove }: Props) {
+export function Board({ ply, bottom, arrows, grade, hint, score, animate, slideMs = SLIDE_MS, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const board = useRef<Api | null>(null);
   const [promotion, setPromotion] = useState<string | null>(null);
@@ -101,11 +103,18 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabl
   const handler = useRef(played);
   handler.current = played;
 
-  function sync(slide = animate, duration = SLIDE_MS) {
+  function sync(slide = animate, duration = slideMs) {
     const { turn } = ply.pos;
     const last = ply.moves.at(-1);
+    const fen = makeFen(ply.pos.toSetup());
+    const { state, getFen } = board.current!;
+    if (state.animation.current && fen.split(' ')[0] !== getFen()) {
+      // Finish a running slide first. Chessground can keep a second copy of a piece that is still fading out.
+      state.animation.current = undefined;
+      state.dom.redrawNow();
+    }
     board.current!.set({
-      fen: makeFen(ply.pos.toSetup()),
+      fen,
       orientation: bottom,
       turnColor: turn,
       check: ply.pos.isCheck(),

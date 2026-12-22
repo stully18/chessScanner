@@ -85,6 +85,89 @@ const cross = (page: Page) => page.locator('.miss-icon');
 const shaking = (page: Page) =>
   page.evaluate(() => document.getAnimations().some(({ effect }) => (effect as KeyframeEffect).target?.localName === 'piece'));
 
+test('holds a correct move, then slides the reply in', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) => route.fulfill(BACK_RANK));
+  await open(page);
+  await expect(turn(page)).toHaveText('White to move');
+  // Notes where the queen and the replying rook are on every frame.
+  await page.evaluate(() => {
+    const frames: { at: number; queen: boolean; rook: number }[] = [];
+    Object.assign(window, { frames });
+    const board = document.querySelector('cg-board')!;
+    const look = () => {
+      const { left, width } = board.getBoundingClientRect();
+      const rook = board.querySelector('piece.black.rook')!.getBoundingClientRect().left;
+      const queen = [...board.querySelectorAll('piece.white.queen:not(.fading)')].some(
+        (piece) => (piece as HTMLElement & { cgKey: string }).cgKey === 'e8',
+      );
+      frames.push({ at: performance.now(), queen, rook: ((rook - left) * 8) / width });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await move(page, 'e2', 'e8');
+  await expect(status(page)).toHaveText('Correct!');
+  await expect(page.getByRole('button', { name: 'Hint' })).toBeDisabled();
+  // The board waits for the reply.
+  await move(page, 'e1', 'e5');
+  await expect(status(page)).toHaveText('Correct. Find the next move.');
+  await expect(page.getByRole('button', { name: 'Hint' })).toBeEnabled();
+  await expect.poll(() => squareOf(page, 'black.rook')).toEqual([4, 0]);
+  await page.waitForTimeout(300);
+
+  const frames = await page.evaluate(
+    () => (window as unknown as { frames: { at: number; queen: boolean; rook: number }[] }).frames,
+  );
+  const landed = frames.find(({ queen }) => queen)!.at;
+  const left = frames.find(({ rook }) => rook > 0.02)!.at;
+  const arrived = frames.find(({ rook }) => rook > 3.98)!.at;
+  expect(left - landed).toBeGreaterThan(400);
+  expect(arrived - left).toBeGreaterThan(100);
+  expect(frames.some(({ rook }) => rook > 1 && rook < 3)).toBe(true);
+  await move(page, 'e1', 'e8');
+  await expect(title(page)).toHaveText('Solved!');
+});
+
+test('drops or finishes a reply when something else happens first', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) =>
+    route.fulfill(route.request().url().endsWith('daily') ? BACK_RANK : PROMOTION),
+  );
+  await open(page);
+  await expect(turn(page)).toHaveText('White to move');
+  const correct = async () => {
+    await move(page, 'e2', 'e8');
+    await expect(status(page)).toHaveText('Correct!');
+  };
+  await correct();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await page.waitForTimeout(700);
+  expect(await squareOf(page, 'white.queen')).toEqual([4, 6]);
+  expect(await squareOf(page, 'black.rook')).toEqual([0, 0]);
+  await expect(status(page)).toBeEmpty();
+
+  // Coming back finds the reply on the board.
+  await correct();
+  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Puzzles' }).click();
+  await expect.poll(() => squareOf(page, 'black.rook')).toEqual([4, 0]);
+  await page.getByRole('button', { name: 'Hint' }).click();
+  await expect(status(page)).toHaveText('Hint: move the rook on e1.');
+
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await correct();
+  await page.getByRole('button', { name: 'Show solution' }).click();
+  await expect(title(page)).toHaveText('Solution');
+  await expect.poll(() => squareOf(page, 'white.rook')).toEqual([4, 0]);
+
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await correct();
+  await page.getByRole('button', { name: 'Next puzzle' }).click();
+  await expect(turn(page)).toHaveText('Black to move');
+  await page.waitForTimeout(700);
+  await expect(page.locator('cg-board piece')).toHaveCount(3);
+  await expect(status(page)).toBeEmpty();
+});
+
 test('marks a wrong capture, holds it, and then puts both pieces back', async ({ page }) => {
   await page.route('https://lichess.org/**', (route) => route.fulfill(MISS));
   await open(page);
@@ -171,7 +254,7 @@ test('highlights the piece to move when asked for a hint', async ({ page }) => {
   await expect(lit).toHaveCount(1);
 
   await move(page, 'e2', 'e8');
-  await expect(status(page)).toHaveText(/Correct/);
+  await expect(status(page)).toHaveText('Correct. Find the next move.');
   await expect(lit).toHaveCount(0);
   await hint.click();
   await expect(status(page)).toHaveText('Hint: move the rook on e1.');
@@ -274,7 +357,7 @@ test('plays the solution, retries, and counts the session', async ({ page }) => 
   await expect(turn(page)).toHaveText('White to move');
   await expect.poll(() => squareOf(page, 'white.queen')).toEqual([4, 6]);
   await move(page, 'e2', 'e8');
-  await expect(status(page)).toHaveText(/Correct/);
+  await expect(status(page)).toHaveText('Correct. Find the next move.');
   await expect.poll(() => squareOf(page, 'black.rook')).toEqual([4, 0]);
   await move(page, 'e1', 'e8');
   await expect(title(page)).toHaveText('Solved!');

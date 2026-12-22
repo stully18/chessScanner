@@ -37,10 +37,13 @@ test('shows the most played move for the viewed position and variation', async (
   // In a variation, the position on the board counts.
   await page.keyboard.press('Home');
   const box = (await page.locator('cg-board').boundingBox())!;
-  for (const [x, y] of [[3, 6], [3, 4]]) {
-    await page.mouse.click(box.x + ((x + 0.5) * box.width) / 8, box.y + ((y + 0.5) * box.height) / 8);
-  }
-  await expect(card.getByRole('heading')).toHaveText('Variation');
+  await expect(async () => {
+    // The board takes no moves until the jump home has played.
+    for (const [x, y] of [[3, 6], [3, 4]]) {
+      await page.mouse.click(box.x + ((x + 0.5) * box.width) / 8, box.y + ((y + 0.5) * box.height) / 8);
+    }
+    await expect(card.getByRole('heading')).toHaveText('Variation', { timeout: 200 });
+  }).toPass();
   await expect(result).toHaveText('');
   await button.click();
   await expect(result).toHaveText('d5, Nf6 · 50% of 2 games · Loaded Chess.com games');

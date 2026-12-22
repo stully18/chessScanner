@@ -18,6 +18,9 @@ const NAME = { white: 'White', black: 'Black' } as const;
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 /** Time between moves when a line plays by itself. */
 const STEP_MS = 900;
+/** Time for each move when a jump replays the moves on the way, and the most a whole jump may take. */
+const REPLAY_MS = 140;
+const REPLAY_LIMIT_MS = 2000;
 
 interface Props {
   review: Review;
@@ -31,11 +34,20 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const [bottom, setBottom] = useState(r.side);
   const [before, setBefore] = useState(false);
   const [animate, setAnimate] = useState(false);
+  /** The ply on the board while a jump replays the moves on the way, and the time each one gets. */
+  const [replay, setReplay] = useState<{ ply: number; pace: number } | null>(null);
   const [details, setDetails] = useState(false);
   const [status, setStatus] = useState('Loading Stockfish…');
   const engine = useRef<Engine | null>(null);
   const playing = useRef(0);
-  useEffect(() => () => clearTimeout(playing.current), [r]);
+  const frame = useRef(0);
+  /** Stops whatever is playing on the board. */
+  function halt() {
+    clearTimeout(playing.current);
+    cancelAnimationFrame(frame.current);
+    setReplay(null);
+  }
+  useEffect(() => halt, [r]);
 
   useEffect(() => {
     const accept = (event: EngineEvent) => {
@@ -61,33 +73,55 @@ export function Reviewer({ review: r, games, onBack }: Props) {
 
   /** Shows a new position and points the engine at it. */
   function moved(motion = false) {
-    clearTimeout(playing.current);
+    halt();
     setAnimate(motion && !still());
     setBefore(false);
     engine.current?.prioritize(r.cursor, r.branch && { revision: r.revision, ply: r.branch });
     render();
   }
 
-  function seek(n: number, motion = false) {
+  /** Goes to a ply. A jump replays the moves on the way, a step slides one move, and a cut does neither. */
+  function seek(n: number, motion: 'jump' | 'step' | 'cut' = 'jump') {
     if (n < 0 || n >= r.positions.length) return;
-    const step = motion && !before && !r.branch && Math.abs(n - r.cursor) === 1;
+    const from = replay?.ply ?? (r.branch ? r.origin : before ? r.cursor - 1 : r.cursor);
+    const next = !replay && !before && !r.branch && Math.abs(n - r.cursor) === 1;
     r.seek(n);
-    moved(step);
+    moved(motion === 'step' && next);
+    if (motion === 'jump' && from !== n && !still()) run(from, n);
+  }
+
+  /** Replays the moves between two plies on the board. The rest of the review is already at the end. */
+  function run(from: number, to: number) {
+    const count = Math.abs(to - from);
+    const pace = Math.min(REPLAY_MS, REPLAY_LIMIT_MS / count);
+    const started = performance.now();
+    const draw = (now: number) => {
+      // Going by the clock keeps a slow device on time.
+      const passed = Math.max(0, Math.floor((now - started) / pace));
+      if (passed >= count) return setReplay(null);
+      const ply = from + Math.sign(to - from) * (passed + 1);
+      setReplay((shown) => (shown?.ply === ply ? shown : { ply, pace }));
+      frame.current = requestAnimationFrame(draw);
+    };
+    setAnimate(true);
+    setReplay({ ply: from, pace });
+    frame.current = requestAnimationFrame(draw);
   }
 
   function step(direction: 1 | -1, jump = false, repeat = false) {
     const n = jump ? r.jump(direction) : r.cursor + direction;
-    if (n !== undefined) seek(n, !jump && !repeat);
+    if (n !== undefined) seek(n, jump ? 'jump' : repeat ? 'cut' : 'step');
   }
 
   function toggle() {
     if (!r.cursor || r.branch) return;
+    halt();
     setAnimate(false);
     setBefore(!before);
   }
 
   function flip() {
-    setAnimate(false);
+    if (!replay) setAnimate(false);
     setBottom(other(bottom));
   }
 
@@ -114,7 +148,9 @@ export function Reviewer({ review: r, games, onBack }: Props) {
 
   const n = r.cursor;
   const last = r.moves.length - 1;
-  const shown = r.branch ?? r.positions[before ? n - 1 : n];
+  /** The ply on the board, outside a variation. */
+  const at = replay?.ply ?? (before ? n - 1 : n);
+  const shown = r.branch ?? r.positions[at];
 
   function onKey(event: KeyboardEvent) {
     const { key, repeat } = event;
@@ -162,7 +198,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const score = r.branch ? r.branchScore : before ? best : r.scores.get(n);
 
   const h = (key: string) => r.game.headers.get(key);
-  const clocks = r.branch ? undefined : r.clocks[before ? n - 1 : n];
+  const clocks = r.branch ? undefined : r.clocks[at];
 
   const failed = status.startsWith('Analysis unavailable');
   let takeaway = `${phone ? 'Tap the arrows' : 'Use ← and →'} to replay the game, or move a piece to try a variation.`;
@@ -226,10 +262,13 @@ export function Reviewer({ review: r, games, onBack }: Props) {
           <Board
             ply={shown}
             bottom={bottom}
-            arrows={arrows}
-            grade={label && !before ? { label, provisional } : undefined}
-            score={score ?? null}
+            arrows={replay ? [] : arrows}
+            grade={label && !before && !replay ? { label, provisional } : undefined}
+            score={(replay ? r.scores.get(at) : score) ?? null}
             animate={animate}
+            // Each move rests briefly before the next one.
+            slideMs={replay ? replay.pace * 0.9 : undefined}
+            disabled={!!replay}
             onMove={(uci) => vary(r.branch ? r.origin : before ? n - 1 : n, follow(shown, [uci]).ply)}
           />
           {player(bottom)}
@@ -309,7 +348,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
             {((!r.branch && !!why?.demos.length) || r.branch) && (
               <div className="row wrap">
                 {r.branch ? (
-                  <button className="primary" onClick={() => seek(n)}>
+                  <button className="primary" onClick={() => seek(n, 'cut')}>
                     <Icon name="back" /> Return to game
                   </button>
                 ) : (

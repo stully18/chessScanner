@@ -210,3 +210,122 @@ test('returns to the open game from its tab, and finishes analyzing it', async (
   await expect(page.getByRole('button', { name: 'Import PGN' })).toBeVisible();
   errors.length = 0;
 });
+
+declare global {
+  interface Window {
+    seen: { at: number; pieces: string }[];
+  }
+}
+/** Notes every arrangement of pieces the board goes through from now on, starting with the current one. */
+const watch = (page: Page) =>
+  page.evaluate(() => {
+    const seen: Window['seen'] = (window.seen = []);
+    const look = () => {
+      const pieces = [...document.querySelectorAll<HTMLElement & { cgKey: string; cgPiece: string }>('cg-board piece')]
+        .filter((piece) => !piece.classList.contains('fading'))
+        .map(({ cgKey, cgPiece }) => `${cgKey} ${cgPiece}`)
+        .sort()
+        .join();
+      if (seen.at(-1)?.pieces !== pieces) seen.push({ at: performance.now(), pieces });
+      if (window.seen === seen) requestAnimationFrame(look);
+    };
+    look();
+  });
+const seen = (page: Page) => page.evaluate(() => window.seen.map(({ pieces }) => pieces));
+
+/** Steps through the game from the start and returns every position. */
+async function positions(page: Page, moves: number) {
+  await watch(page);
+  for (let i = 1; i <= moves; i++) {
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await seen(page)).length).toBe(i + 1);
+  }
+  return seen(page);
+}
+
+test('plays the moves on the way when jumping', async ({ page }) => {
+  await open(page, GAME);
+  const all = await positions(page, 7);
+  await complete(page);
+  const lines = page.locator('.cg-shapes line');
+
+  await watch(page);
+  await page.keyboard.press('Home');
+  // The rest of the review is there at once.
+  await expect(title(page)).toHaveText('Starting position');
+  await expect.poll(() => seen(page)).toEqual([...all].reverse());
+
+  // The arrows wait for the board to arrive.
+  await watch(page);
+  await page.keyboard.press('Control+ArrowRight');
+  await expect(title(page)).toHaveText('3... Nf6');
+  await expect(lines).toHaveCount(0);
+  await expect.poll(() => seen(page)).toEqual(all.slice(0, 7));
+  await expect(lines).toHaveCount(2);
+
+  await watch(page);
+  const plot = (await page.locator('.plot').boundingBox())!;
+  await page.mouse.click(plot.x + 9, plot.y + 20);
+  await expect.poll(() => seen(page)).toEqual(all.slice(0, 7).reverse());
+
+  // A jump out of a variation starts where it left the game.
+  await expect(async () => {
+    // The board takes no moves until the jump has played.
+    await drag(page, 'a2', 'a3', 'black');
+    await expect(title(page)).toHaveText('Variation', { timeout: 200 });
+  }).toPass();
+  await watch(page);
+  await page.getByRole('button', { name: /^2\. Qh5/ }).click();
+  await expect.poll(async () => (await seen(page)).slice(1)).toEqual(all.slice(0, 4));
+});
+
+test('lets another move interrupt a jump', async ({ page }) => {
+  await open(page, GAME);
+  const all = await positions(page, 7);
+  // Turns around from wherever the board is.
+  await watch(page);
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await seen(page)).length).toBeGreaterThan(2);
+  await page.keyboard.press('End');
+  await expect(title(page)).toHaveText('4. Qxf7#');
+  await expect.poll(async () => (await seen(page)).at(-1)).toBe(all[7]);
+  const order = (await seen(page)).map((pieces) => all.indexOf(pieces));
+  order.slice(1).forEach((ply, i) => expect(Math.abs(ply - order[i])).toBe(1));
+
+  // A single step goes straight to the move next to the destination.
+  await watch(page);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('1. e4');
+  await page.waitForTimeout(1200);
+  expect((await seen(page)).at(-1)).toBe(all[1]);
+  expect((await seen(page)).length).toBeLessThan(7);
+
+  // Leaving in the middle is safe.
+  await page.keyboard.press('End');
+  await page.getByRole('button', { name: 'Back to Library' }).click();
+  await expect(page.locator('cg-board')).toHaveCount(0);
+});
+
+test('takes about two seconds through a long game, and no time with reduced motion', async ({ page }) => {
+  const { games } = JSON.parse(readFileSync(new URL('../../tests/month.json', import.meta.url), 'utf8'));
+  const { pgn, white } = games[1];
+  await open(page, pgn, white.username);
+  await expect(title(page)).toHaveText('Starting position');
+  await watch(page);
+  const pressed = await page.evaluate(() => performance.now());
+  await page.keyboard.press('End');
+  await expect(page.getByText('149 / 149 plies')).toBeVisible();
+  await page.waitForTimeout(3500);
+  const moves = await page.evaluate(() => window.seen);
+  // Some of the 149 may fall between two frames.
+  expect(moves.length).toBeGreaterThan(30);
+  expect(moves.at(-1)!.at - pressed).toBeGreaterThan(1500);
+  expect(moves.at(-1)!.at - pressed).toBeLessThan(3000);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await watch(page);
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(500);
+  expect(await seen(page)).toEqual([moves.at(-1)!.pieces, moves[0].pieces]);
+});

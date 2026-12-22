@@ -20,6 +20,9 @@ import { still } from './ui.tsx';
 
 /** Time between moves while the solution plays. */
 const STEP_MS = 900;
+/** How long a correct move stands before the opponent replies, and how long moves take to slide. */
+const REPLY_MS = 500;
+const SLIDE_MS = 250;
 
 // These outlast the screen: the cooldown, the session's counts, and the puzzle to return to.
 const lichess = new Lichess();
@@ -48,8 +51,11 @@ export function Puzzles() {
       clearTimeout(playing.current);
     };
   }, []);
+  /** Whether the opponent is about to reply. The player has every other move, starting with the first. */
+  const replying = !!puzzle && !shown && !finished(puzzle) && puzzle.index % 2 === 1;
   useEffect(() => {
-    kept = puzzle && { puzzle, shown };
+    // Coming back finds the reply already played.
+    kept = puzzle && { puzzle: replying ? step(puzzle) : puzzle, shown };
   }, [puzzle, shown]);
 
   function report(message: string) {
@@ -69,6 +75,10 @@ export function Puzzles() {
   function load(kind: Difficulty | null) {
     control.current?.abort();
     const { signal } = (control.current = new AbortController());
+    if (replying) {
+      clearTimeout(playing.current);
+      setPuzzle(step(puzzle));
+    }
     setWanted(kind);
     setLoading(true);
     report('Loading puzzle…');
@@ -103,6 +113,7 @@ export function Puzzles() {
   }
 
   function showSolution() {
+    clearTimeout(playing.current);
     count('shown');
     setShown(true);
     report('');
@@ -122,9 +133,20 @@ export function Puzzles() {
       setStatus('Incorrect move. Try again.');
       return false;
     }
-    if (finished(next)) count('solved');
-    setPuzzle(next);
-    report(finished(next) ? '' : 'Correct. Find the next move.');
+    // The player's move stands for a moment, and then the opponent replies.
+    const mine = step(puzzle!);
+    setPuzzle(mine);
+    if (finished(mine)) {
+      count('solved');
+      report('');
+      return;
+    }
+    report('Correct!');
+    playing.current = window.setTimeout(() => {
+      setPuzzle(next);
+      if (finished(next)) count('solved');
+      report(finished(next) ? '' : 'Correct. Find the next move.');
+    }, REPLY_MS);
   }
 
   // While loading, the switch shows what is on its way.
@@ -190,7 +212,8 @@ export function Puzzles() {
               arrows={[]}
               hint={hint as Key | undefined}
               animate={(shown || puzzle.index > 0) && !still()}
-              disabled={loading || over || shown}
+              slideMs={SLIDE_MS}
+              disabled={loading || over || shown || replying}
               onMove={play}
             />
           ) : (
@@ -220,7 +243,7 @@ export function Puzzles() {
               <div className="row wrap footer">
                 {!over && !shown && (
                   <>
-                    <button disabled={loading || !!hint} onClick={showHint}>
+                    <button disabled={loading || replying || !!hint} onClick={showHint}>
                       <Icon name="hint" className="teal" /> Hint
                     </button>
                     <button aria-label="Show solution" disabled={loading} onClick={showSolution}>
