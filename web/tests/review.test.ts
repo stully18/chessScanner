@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+
+import { classify, display, first, fromUci, mainline, parse, play, type Score, terminal } from '../src/review.ts';
+
+const line = (pgn: string) => mainline(parse(pgn)[0]);
+const cp = (value: number, win: number, pv: string[] = []): Score => ({
+  cp: value,
+  mate: null,
+  wdl: [win, 0, 1000 - win],
+  depth: 1,
+  pv,
+});
+const mate = (moves: number, pv: string[] = []): Score => ({
+  cp: null,
+  mate: moves,
+  wdl: moves > 0 ? [1000, 0, 0] : [0, 0, 1000],
+  depth: 1,
+  pv,
+});
+
+describe('positions', () => {
+  it('writes castling the way engines expect', () => {
+    const { positions } = line('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O *');
+    expect(positions.at(-1)!.moves.at(-1)).toBe('e1g1');
+    expect(play(positions[6], fromUci(positions[6].pos, 'e1g1')!).keys).toEqual(positions[7].keys);
+  });
+
+  it('handles promotion from a custom start', () => {
+    const { positions } = line('[FEN "7k/P7/8/8/8/8/8/K7 w - - 0 1"]\n\n1. a8=Q+ *');
+    expect(positions[0].start).toBe('7k/P7/8/8/8/8/8/K7 w - - 0 1');
+    expect(positions[1].moves).toEqual(['a7a8q']);
+  });
+
+  it('captures en passant', () => {
+    const { positions } = line('1. e4 a6 2. e5 d5 3. exd6 *');
+    expect(positions.at(-1)!.pos.board.get(35)).toBeUndefined();
+  });
+
+  it('rejects illegal and empty games', () => {
+    expect(() => line('1. e5 *')).toThrow('Illegal move');
+    expect(() => line('')).toThrow();
+    expect(() => line('invalid')).toThrow();
+  });
+
+  it('ends the game on checkmate, stalemate and fivefold repetition', () => {
+    const won = terminal(line('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0').positions.at(-1)!)!;
+    expect(display(won)).toBe('1-0');
+    expect(won.wdl).toEqual([1000, 0, 0]);
+    expect(terminal(line('[FEN "7k/8/6K1/8/8/8/8/5Q2 w - - 0 1"]\n\n1. Qf7 *').positions[1])!.result).toBe(
+      '1/2-1/2',
+    );
+    let ply = line('1. e4 *').positions[0];
+    ply = first(ply.pos);
+    for (let i = 0; i < 16; i++) {
+      expect(terminal(ply)).toBeUndefined();
+      ply = play(ply, fromUci(ply.pos, ['g1f3', 'g8f6', 'f3g1', 'f6g8'][i % 4])!);
+    }
+    expect(terminal(ply)!.result).toBe('1/2-1/2');
+  });
+});
+
+describe('grades', () => {
+  it('uses the expected score lost by the player who moved', () => {
+    const grade = (loss: number) => classify(cp(0, 500), cp(-1, 500 - loss), 'a2a3', 'white');
+    expect([59, 60, 149, 150, 299, 300].map(grade)).toEqual([
+      'Good',
+      'Inaccuracy',
+      'Inaccuracy',
+      'Mistake',
+      'Mistake',
+      'Blunder',
+    ]);
+    expect(classify(cp(0, 500), cp(1, 900), 'a7a6', 'black')).toBe('Blunder');
+    expect(classify(cp(0, 500), cp(1, 900), 'a2a3', 'white')).toBe('Good');
+    expect(classify(cp(0, 500, ['a2a3']), cp(0, 100), 'a2a3', 'white')).toBe('Best');
+  });
+
+  it('treats forced mates separately for both colors', () => {
+    expect(classify(mate(2, ['d1h5']), cp(300, 900), 'a2a3', 'white')).toBe('Missed mate');
+    expect(classify(mate(-2, ['d8h4']), cp(-300, 100), 'a7a6', 'black')).toBe('Missed mate');
+    expect(classify(cp(0, 500), mate(-1), 'g2g4', 'white')).toBe('Allows mate');
+    expect(classify(cp(0, 500), mate(1), 'g7g5', 'black')).toBe('Allows mate');
+    expect(classify(cp(0, 500), mate(3), 'd1h5', 'white')).toBe('Found mate');
+  });
+
+  it('never calls a delivered checkmate a missed mate', () => {
+    const [before, after] = line('[FEN "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1"]\n\n1. Qe8# *').positions;
+    expect(classify(mate(1, ['f7f8']), terminal(after)!, after.moves[0], before.pos.turn)).toBe('Best');
+  });
+});

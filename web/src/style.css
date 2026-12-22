@@ -1,0 +1,31 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0d1412;
+  color: #dce5e1;
+}
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+h1 { font-size: 1.5rem; }
+label { display: block; margin-bottom: 6px; }
+textarea {
+  box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #3c4a45; border-radius: 8px;
+  background: #151d1b; color: inherit; font: 13px/1.5 ui-monospace, monospace;
+}
+button {
+  margin: 12px 0; padding: 10px 20px; border: 0; border-radius: 8px; background: #4fdbc8; color: #09100d;
+  font: 600 1rem system-ui, sans-serif; cursor: pointer;
+}
+:focus-visible { outline: 2px solid #4fdbc8; outline-offset: 2px; }
+[role='alert'] { color: #f87171; }
+[role='status'] { font-weight: 600; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; }
+dt { color: #9fb0a9; }
+dd { margin: 0; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid #26312d; text-align: left; }
+[data-grade='Best'] { color: #34d399; }
+[data-grade='Good'] { color: #86efac; }
+[data-grade='Inaccuracy'] { color: #fbbf24; }
+[data-grade='Mistake'], [data-grade='Missed mate'] { color: #fb923c; }
+[data-grade='Blunder'], [data-grade='Allows mate'] { color: #f87171; }
+[data-grade='Found mate'] { color: #22d3ee; }
