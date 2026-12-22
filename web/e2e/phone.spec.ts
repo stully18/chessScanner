@@ -165,6 +165,13 @@ test('fits a puzzle and solves it by tapping', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Hint: move the rook on e1.');
   // Reaching the hint may have scrolled the board's top row under the header.
   await page.evaluate(() => scrollTo(0, 0));
+  const missed = page.locator('cg-board square.missed:visible');
+  for (const square of ['e1', 'e7']) {
+    const { x, y } = await at(page, square);
+    await page.touchscreen.tap(x, y);
+  }
+  await expect(missed).toHaveCount(1);
+  await expect(missed).toHaveCount(0);
   for (const square of ['e1', 'e8']) {
     const { x, y } = await at(page, square);
     await page.touchscreen.tap(x, y);

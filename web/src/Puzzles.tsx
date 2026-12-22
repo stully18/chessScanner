@@ -189,7 +189,7 @@ export function Puzzles() {
               bottom={puzzle.side}
               arrows={[]}
               hint={hint as Key | undefined}
-              animate={shown && !still()}
+              animate={(shown || puzzle.index > 0) && !still()}
               disabled={loading || over || shown}
               onMove={play}
             />

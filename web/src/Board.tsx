@@ -8,8 +8,8 @@ import type { Color, Role } from 'chessops/types';
 import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
-import { expected, type Grade, type Ply, type Score, terminal } from './review.ts';
-import { GRADES, ICONS } from './ui.tsx';
+import { expected, fromUci, type Grade, type Ply, type Score, terminal, toUci } from './review.ts';
+import { GRADES, ICONS, still } from './ui.tsx';
 
 export interface Arrow {
   uci: string;
@@ -28,9 +28,15 @@ interface Props {
   score?: Score | null;
   animate: boolean;
   disabled?: boolean;
-  /** Returning false rejects the move, and the piece goes back. */
+  /** Returning false rejects the move: it is marked as wrong, and then the piece goes back. */
   onMove: (uci: string) => boolean | void;
 }
+
+/** How long a rejected move stays on the board, and how long its piece takes to go back. */
+const MISS_MS = 650;
+const RETURN_MS = 250;
+/** How long any other move takes to slide. */
+const SLIDE_MS = 125;
 
 const PROMOTIONS: [Role, string][] = [
   ['queen', 'q'],
@@ -45,17 +51,26 @@ const shape = ({ uci, kind }: Arrow): DrawShape => {
   return { orig, dest, brush: kind === 'best' ? 'green' : 'red' };
 };
 
-const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>): DrawShape => ({
+/** A round icon on the corner of a square. */
+const badge = (square: Key, name: string, color: string, content: string, opacity = 1): DrawShape => ({
   orig: square,
   customSvg: {
-    html: `<g class="grade-icon" opacity="${provisional ? 0.65 : 1}"><circle cx="82" cy="18" r="19" fill="${GRADES[label]}" stroke="#09100d" stroke-width="3"/>${ICONS[label]}</g>`,
+    html: `<g class="${name}" opacity="${opacity}"><circle cx="82" cy="18" r="19" fill="${color}" stroke="#09100d" stroke-width="3"/>${content}</g>`,
   },
 });
+const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>) =>
+  badge(square, 'grade-icon', GRADES[label], ICONS[label], provisional ? 0.65 : 1);
+const cross = (square: Key) =>
+  badge(square, 'miss-icon', '#dc2626', '<path d="M75 11l14 14M89 11L75 25" stroke="#fff" stroke-width="5" stroke-linecap="round"/>');
 
 export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const board = useRef<Api | null>(null);
   const [promotion, setPromotion] = useState<string | null>(null);
+  /** Where a rejected move ended, while it is still on the board. */
+  const [missed, setMissed] = useState<Key | null>(null);
+  const returning = useRef(0);
+  const fresh = useRef(true);
 
   function played(from: string, to: string) {
     const piece = ply.pos.board.get(parseSquare(from)!);
@@ -65,12 +80,28 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabl
   function move(uci: string) {
     if (onMove(uci) !== false) return;
     setPromotion(null);
-    sync();
+    // Chessground lets nothing else move until the next sync, because it is the other side's turn.
+    const to = squares(toUci(ply.pos, fromUci(ply.pos, uci)!))[1];
+    setMissed(to);
+    if (!still()) shake(to);
+    returning.current = window.setTimeout(() => {
+      setMissed(null);
+      sync(!still(), RETURN_MS);
+    }, MISS_MS);
+  }
+  function shake(square: Key) {
+    // The dropped piece may not be drawn on its new square yet.
+    board.current!.state.dom.redrawNow();
+    const pieces = box.current!.querySelectorAll<HTMLElement & { cgKey?: Key }>('cg-board piece:not(.fading)');
+    const piece = [...pieces].find(({ cgKey }) => cgKey === square);
+    // Chessground positions pieces with `transform`, which `translate` adds to.
+    const translate = [0, -6, 6, -4, 4, 0].map((share) => `${share}%`);
+    piece?.animate({ translate }, { duration: 320, delay: 100, easing: 'ease-in-out' });
   }
   const handler = useRef(played);
   handler.current = played;
 
-  function sync() {
+  function sync(slide = animate, duration = SLIDE_MS) {
     const { turn } = ply.pos;
     const last = ply.moves.at(-1);
     board.current!.set({
@@ -79,17 +110,20 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabl
       turnColor: turn,
       check: ply.pos.isCheck(),
       lastMove: last ? squares(last) : [],
-      animation: { enabled: animate },
+      // The first position appears at once instead of sliding in from the starting position.
+      animation: { enabled: slide && !fresh.current, duration },
       movable: {
         color: turn,
         dests: disabled || terminal(ply) ? new Map() : (chessgroundDests(ply.pos) as Map<Key, Key[]>),
       },
     });
+    fresh.current = false;
+    // A slide that has started keeps its own speed. This is for the player's next move.
+    board.current!.set({ animation: { enabled: animate, duration: SLIDE_MS } });
   }
 
   useEffect(() => {
     const api = Chessground(box.current!, {
-      animation: { duration: 125 },
       movable: { free: false, events: { after: (from, to) => handler.current(from, to) } },
       premovable: { enabled: false },
       drawable: {
@@ -103,10 +137,15 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabl
       },
     });
     board.current = api;
-    return () => api.destroy();
+    return () => {
+      clearTimeout(returning.current);
+      api.destroy();
+    };
   }, []);
 
   useEffect(() => {
+    clearTimeout(returning.current);
+    setMissed(null);
     setPromotion(null);
     board.current!.cancelMove();
     sync();
@@ -120,8 +159,12 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, disabl
     const from = arrows.filter(({ kind }) => kind === 'best').map(({ uci }) => squares(uci)[0]);
     if (hint) from.push(hint);
     const custom = new Map(from.map((square) => [square, 'best-from']));
+    if (missed) {
+      shapes.push(cross(missed));
+      custom.set(missed, 'missed');
+    }
     board.current!.set({ highlight: { custom }, drawable: { autoShapes: shapes } });
-  }, [drawn, grade?.label, grade?.provisional, hint, ply, bottom]);
+  }, [drawn, grade?.label, grade?.provisional, hint, missed, ply, bottom]);
 
   return (
     <div className="board-area">

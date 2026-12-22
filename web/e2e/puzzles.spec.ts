@@ -43,7 +43,7 @@ async function squareOf(page: Page, name: string, tag = 'piece') {
   return [Math.round(((box.x - board.x) * 8) / board.width), Math.round(((box.y - board.y) * 8) / board.height)];
 }
 
-test('solves a puzzle, after a wrong move that snaps back', async ({ page }) => {
+test('solves a puzzle, after a wrong move that goes back', async ({ page }) => {
   await page.route('https://lichess.org/**', (route) => route.fulfill(BACK_RANK));
   await open(page);
   // The daily puzzle loads by itself.
@@ -63,6 +63,81 @@ test('solves a puzzle, after a wrong move that snaps back', async ({ page }) => 
   await expect(turn(page)).toHaveText('You played White');
 });
 
+const MISS = puzzle('6k1/5ppp/8/8/8/8/p3QPPP/4R1K1 w - - 0 1', ['e2e8']);
+const missed = (page: Page) => page.locator('cg-board square.missed:visible');
+const cross = (page: Page) => page.locator('.miss-icon');
+/** Whether the script-driven shake is running on a piece. */
+const shaking = (page: Page) =>
+  page.evaluate(() => document.getAnimations().some(({ effect }) => (effect as KeyframeEffect).target?.localName === 'piece'));
+
+test('marks a wrong capture, holds it, and then puts both pieces back', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) => route.fulfill(MISS));
+  await open(page);
+  await page.getByRole('button', { name: 'Hint' }).click();
+  await move(page, 'e2', 'a2');
+  await expect(missed(page)).toHaveCount(1);
+  expect(await shaking(page)).toBe(true);
+  await expect(cross(page)).toHaveCount(1);
+  expect(await squareOf(page, 'missed', 'square')).toEqual([0, 6]);
+  expect(await squareOf(page, 'white.queen')).toEqual([0, 6]);
+  await expect(page.locator('cg-board square.best-from:visible')).toHaveCount(1);
+  // Nothing else can move meanwhile, not even with the right piece for the other side.
+  await move(page, 'e1', 'e8');
+  await expect(status(page)).toHaveText('Incorrect move. Try again.');
+
+  await expect(missed(page)).toHaveCount(0);
+  await expect(cross(page)).toHaveCount(0);
+  await expect.poll(() => squareOf(page, 'white.queen')).toEqual([4, 6]);
+  await expect(page.locator('cg-board piece.black.pawn:not(.fading)')).toHaveCount(4);
+  await expect(page.locator('cg-board square.best-from:visible')).toHaveCount(1);
+  await move(page, 'e2', 'e8');
+  await expect(title(page)).toHaveText('Solved!');
+});
+
+test('drops a wrong move when the solution or another puzzle replaces it', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) =>
+    route.fulfill(route.request().url().endsWith('daily') ? MISS : PROMOTION),
+  );
+  await open(page);
+  await expect(turn(page)).toHaveText('White to move');
+  await move(page, 'e2', 'e7');
+  await page.getByRole('button', { name: 'Show solution' }).click();
+  await expect(missed(page)).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  await expect(title(page)).toHaveText('Solution');
+  expect(await squareOf(page, 'white.queen')).toEqual([4, 0]);
+
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await move(page, 'e2', 'e7');
+  await page.getByRole('button', { name: 'Next puzzle' }).click();
+  await expect(turn(page)).toHaveText('Black to move');
+  await expect(missed(page)).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('cg-board piece')).toHaveCount(3);
+  expect(await squareOf(page, 'black.pawn')).toEqual([0, 1]);
+});
+
+test('marks a wrong move without motion when asked to reduce it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('https://lichess.org/**', (route) => route.fulfill(MISS));
+  await open(page);
+  await expect(turn(page)).toHaveText('White to move');
+  // Records whether a piece ever slides.
+  await page.evaluate(() => {
+    const board = document.querySelector('cg-board')!;
+    new MutationObserver(() => {
+      if (board.querySelector('piece.anim')) board.setAttribute('data-slid', '');
+    }).observe(board, { subtree: true, attributes: true, childList: true });
+  });
+  await move(page, 'e2', 'e7');
+  await expect(missed(page)).toHaveCount(1);
+  await expect(cross(page)).toHaveCount(1);
+  expect(await shaking(page)).toBe(false);
+  await expect(missed(page)).toHaveCount(0);
+  await expect.poll(() => squareOf(page, 'white.queen')).toEqual([4, 6]);
+  await expect(page.locator('cg-board[data-slid]')).toHaveCount(0);
+});
+
 test('highlights the piece to move when asked for a hint', async ({ page }) => {
   await page.route('https://lichess.org/**', (route) =>
     route.fulfill(route.request().url().endsWith('daily') ? BACK_RANK : PROMOTION),
@@ -80,6 +155,7 @@ test('highlights the piece to move when asked for a hint', async ({ page }) => {
   await move(page, 'e2', 'e7');
   await expect(status(page)).toHaveText('Incorrect move. Try again.');
   await expect(lit).toHaveCount(1);
+  await expect(missed(page)).toHaveCount(0);
 
   await move(page, 'e2', 'e8');
   await expect(status(page)).toHaveText(/Correct/);
@@ -119,6 +195,7 @@ test('seats Black at the bottom and takes only the right promotion', async ({ pa
   await page.getByRole('button', { name: 'queen' }).click();
   await expect(status(page)).toHaveText('Incorrect move. Try again.');
   await expect(page.getByRole('dialog', { name: 'Promote to' })).toHaveCount(0);
+  await expect(missed(page)).toHaveCount(0);
   await expect(page.locator('cg-board piece.black.pawn')).toHaveCount(1);
   await move(page, 'h2', 'h1', 'black');
   await page.getByRole('button', { name: 'knight' }).click();
