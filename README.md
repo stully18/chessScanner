@@ -46,7 +46,7 @@ Double-click a game or select it and press Enter. Offline, use **Import PGN** wi
 
 ### Training puzzles
 
-Open **Training Puzzles** from the games library. Solve the Lichess daily puzzle or choose a difficulty and load a random puzzle. Puzzle loading requires internet access and works without a Lichess account.
+Open **Training Puzzles** from the games library. Solve the Lichess daily puzzle or choose a difficulty and load a random puzzle. If you're stuck, **Hint** highlights the piece to move. Puzzle loading requires internet access and works without a Lichess account.
 
 ### Updates
 

@@ -31,10 +31,10 @@ async function move(page: Page, from: string, to: string, bottom: 'white' | 'bla
   }
 }
 
-/** Where a piece is drawn, in squares from the top left. */
-async function squareOf(page: Page, piece: string) {
+/** Where a piece or highlight is drawn, in squares from the top left. */
+async function squareOf(page: Page, name: string, tag = 'piece') {
   const board = (await page.locator('cg-board').boundingBox())!;
-  const box = (await page.locator(`cg-board piece.${piece}`).boundingBox())!;
+  const box = (await page.locator(`cg-board ${tag}.${name}:visible`).boundingBox())!;
   return [Math.round(((box.x - board.x) * 8) / board.width), Math.round(((box.y - board.y) * 8) / board.height)];
 }
 
@@ -55,6 +55,45 @@ test('solves a puzzle, after a wrong move that snaps back', async ({ page }) => 
   await move(page, 'e1', 'e8');
   await expect(status(page)).toHaveText('Daily puzzle · Rating 1500 · Solved!');
   await expect(turn(page)).toHaveText('Solved! You played White.');
+});
+
+test('highlights the piece to move when asked for a hint', async ({ page }) => {
+  await page.route('https://lichess.org/**', (route) =>
+    route.fulfill(route.request().url().endsWith('daily') ? BACK_RANK : PROMOTION),
+  );
+  await open(page);
+  const hint = page.getByRole('button', { name: 'Hint' });
+  const lit = page.locator('cg-board square.best-from:visible');
+  await expect(hint).toHaveCount(0);
+  await daily(page).click();
+  await expect(hint).toBeEnabled();
+  await expect(lit).toHaveCount(0);
+
+  await hint.click();
+  await expect(status(page)).toHaveText('Hint: move the queen on e2.');
+  await expect.poll(() => squareOf(page, 'best-from', 'square')).toEqual([4, 6]);
+  await expect(hint).toBeDisabled();
+  await move(page, 'e2', 'e7');
+  await expect(status(page)).toHaveText('Incorrect move. Try again.');
+  await expect(lit).toHaveCount(1);
+
+  await move(page, 'e2', 'e8');
+  await expect(status(page)).toHaveText(/Correct/);
+  await expect(lit).toHaveCount(0);
+  await hint.click();
+  await expect(status(page)).toHaveText('Hint: move the rook on e1.');
+  await expect.poll(() => squareOf(page, 'best-from', 'square')).toEqual([4, 7]);
+  await move(page, 'e1', 'e8');
+  await expect(turn(page)).toHaveText('Solved! You played White.');
+  await expect(hint).toHaveCount(0);
+  await expect(lit).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Play random puzzle' }).click();
+  await expect(turn(page)).toHaveText('Black to move');
+  await expect(lit).toHaveCount(0);
+  await hint.click();
+  await expect(status(page)).toHaveText('Hint: move the pawn on h2.');
+  await expect.poll(() => squareOf(page, 'best-from', 'square')).toEqual([0, 1]);
 });
 
 test('seats Black at the bottom and takes only the right promotion', async ({ page }) => {

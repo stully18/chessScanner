@@ -22,6 +22,8 @@ interface Props {
   arrows: Arrow[];
   /** Colors the last move and puts an icon on the piece. A provisional grade gets a faded icon. */
   grade?: { label: Grade; provisional: boolean };
+  /** A square to highlight without saying where its piece goes. */
+  hint?: Key;
   /** White's expected score, from 0 to 1. Without it there is no evaluation bar. */
   white?: number;
   animate: boolean;
@@ -50,7 +52,7 @@ const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>):
   },
 });
 
-export function Board({ ply, bottom, arrows, grade, white, animate, disabled, onMove }: Props) {
+export function Board({ ply, bottom, arrows, grade, hint, white, animate, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const board = useRef<Api | null>(null);
   const [promotion, setPromotion] = useState<string | null>(null);
@@ -115,9 +117,11 @@ export function Board({ ply, bottom, arrows, grade, white, animate, disabled, on
     const last = ply.moves.at(-1);
     const shapes = arrows.map(shape);
     if (grade && last) shapes.push(icon(squares(last)[1], grade));
-    const from = arrows.filter(({ kind }) => kind === 'best').map(({ uci }) => [squares(uci)[0], 'best-from'] as const);
-    board.current!.set({ highlight: { custom: new Map(from) }, drawable: { autoShapes: shapes } });
-  }, [drawn, grade?.label, grade?.provisional, ply, bottom]);
+    const from = arrows.filter(({ kind }) => kind === 'best').map(({ uci }) => squares(uci)[0]);
+    if (hint) from.push(hint);
+    const custom = new Map(from.map((square) => [square, 'best-from']));
+    board.current!.set({ highlight: { custom }, drawable: { autoShapes: shapes } });
+  }, [drawn, grade?.label, grade?.provisional, hint, ply, bottom]);
 
   return (
     <div className="board-area">

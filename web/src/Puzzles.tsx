@@ -1,3 +1,5 @@
+import type { Key } from '@lichess-org/chessground/types';
+import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
 import { Board } from './Board.tsx';
@@ -14,6 +16,8 @@ export function Puzzles({ onBack }: { onBack: () => void }) {
   const [status, setStatus] = useState('Play today’s puzzle or choose a difficulty for a random one.');
   /** Counts wrong moves since the last status change, to restart the flash. */
   const [wrong, setWrong] = useState(0);
+  /** The puzzle a hint was asked for. Every correct move makes a new one, which clears the hint. */
+  const [hinted, setHinted] = useState<Puzzle | null>(null);
   const control = useRef<AbortController | null>(null);
   useEffect(() => () => control.current?.abort(), []);
 
@@ -45,6 +49,14 @@ export function Puzzles({ onBack }: { onBack: () => void }) {
   // The player sits at the bottom: whoever was to move when the puzzle started.
   const side = puzzle?.side;
   const color = side === 'white' ? 'White' : 'Black';
+
+  const from = puzzle && !solved ? puzzle.solution[puzzle.index].slice(0, 2) : undefined;
+  const hint = hinted === puzzle ? from : undefined;
+
+  function showHint() {
+    setHinted(puzzle);
+    report(`Hint: move the ${puzzle!.ply.pos.board.get(parseSquare(from!)!)!.role} on ${from}.`);
+  }
 
   function play(uci: string) {
     const next = attempt(puzzle!, uci);
@@ -88,11 +100,19 @@ export function Puzzles({ onBack }: { onBack: () => void }) {
             {status}
           </span>
         </p>
+        {from && (
+          <div className="row">
+            <button disabled={loading || !!hint} onClick={showHint}>
+              Hint
+            </button>
+          </div>
+        )}
         {puzzle && (
           <Board
             ply={puzzle.ply}
             bottom={puzzle.side}
             arrows={[]}
+            hint={hint as Key | undefined}
             animate={false}
             disabled={loading || solved}
             onMove={play}
