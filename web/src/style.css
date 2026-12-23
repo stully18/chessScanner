@@ -23,7 +23,7 @@
   --error: #ba1a1a;
   --scrim: rgb(29 27 22 / 0.6);
   /* The arrow on a drop-down. It is an image, so it can't use --muted:
-     keep the two the same color. A dark theme must override both. */
+     keep the two the same color. A dark theme must override both, and also change theme-color in index.html. */
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960' fill='%234a4455'%3E%3Cpath d='M480-344 240-584l43-43 197 197 197-197 43 43Z'/%3E%3C/svg%3E");
 
   /* The board, and what is drawn on it. */
@@ -41,28 +41,37 @@
   /* Black's share of the evaluation bar. White's is --board-light. */
   --eval-black: #32302a;
 
-  /* Move grades: a badge's fill and the text on it, then an ink for text and dots on light surfaces. */
+  /* Move grades: a badge's fill and the text on it, an ink for text and dots on the page's surfaces,
+     and a mark for the icon and squares on the board, which another theme can leave alone. */
   --brilliant-fill: #0e7490;
   --brilliant-on: #fff;
   --brilliant-ink: #0c6a84;
+  --brilliant-mark: #0c6a84;
   --best-fill: #166534;
   --best-on: #fff;
   --best-ink: #166534;
+  --best-mark: #166534;
   --book-fill: #e7d8c3;
   --book-on: #443120;
   --book-ink: #443120;
+  --book-mark: #443120;
   --good-fill: #dcfce7;
   --good-on: #14532d;
   --good-ink: #137636;
+  --good-mark: #137636;
   --inaccuracy-fill: #fef3c7;
   --inaccuracy-on: #78350f;
   --inaccuracy-ink: #92400e;
+  --inaccuracy-mark: #92400e;
   --mistake-fill: #ffedd5;
   --mistake-on: #7c2d12;
   --mistake-ink: #b43c0a;
+  --mistake-mark: #b43c0a;
   --blunder-fill: #fee2e2;
   --blunder-on: #7f1d1d;
   --blunder-ink: #b91c1c;
+  --blunder-mark: #b91c1c;
+  --found-mark: #5300b7;
 
   --heading: Outfit, system-ui, sans-serif;
   --ui: 'Hanken Grotesk', system-ui, sans-serif;
@@ -127,6 +136,7 @@ button:disabled kbd { color: inherit; }
 .mono { font-family: var(--mono); font-weight: 500; white-space: pre; }
 .best, .progress { color: var(--accent); font-weight: 600; }
 .played { color: var(--error); }
+.progress.failed { color: var(--error); }
 .badge {
   display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; color: var(--text);
   font: 600 12px/14px var(--ui); letter-spacing: 0.2px; white-space: nowrap;
@@ -135,7 +145,9 @@ button:disabled kbd { color: inherit; }
 .badge.done { background: var(--best-fill); color: var(--best-on); }
 .badge.source { background: var(--brilliant-fill); color: var(--brilliant-on); }
 .score, .move, .figure { font: 700 20px/24px var(--mono); letter-spacing: -0.3px; }
-.score { color: var(--accent); white-space: nowrap; }
+.score { margin-left: auto; color: var(--accent); white-space: nowrap; }
+/* A long score moves under the chart's title instead of breaking either one. */
+h2:has(~ .score) { white-space: nowrap; }
 .chip {
   padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-well); color: var(--muted);
   font: 500 12px/16px var(--mono); white-space: pre;
@@ -226,6 +238,8 @@ dialog::backdrop { background: var(--scrim); }
 .library .titlebar { gap: 8px; padding: 0; border: 0; }
 .library .titlebar > .muted { margin-left: 4px; }
 .library .titlebar input { width: 130px; font-family: var(--mono); font-weight: 500; }
+/* The username box and Import PGN stay together on the right, also when they need a line of their own. */
+.library .actions { margin-left: auto; }
 .library h1, .training h1 { font-size: 24px; line-height: 30px; }
 .library h1 { letter-spacing: -0.4px; }
 .library .mono { letter-spacing: 0.2px; }
@@ -307,6 +321,7 @@ dialog::backdrop { background: var(--scrim); }
 .eval.white-below div { bottom: 0; }
 .eval span { position: absolute; right: 0; left: 0; font: 700 11px/14px var(--mono); letter-spacing: -0.5px; text-align: center; }
 .eval.black-ahead span { color: var(--mark-light); }
+.eval.white-ahead span { color: var(--mark-dark); }
 .eval:where(.white-below.white-ahead, .black-below.black-ahead) span { bottom: 4px; }
 .eval:where(.white-below.black-ahead, .black-below.white-ahead) span { top: 4px; }
 cg-board { border-radius: 4px; background: conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0) 0 0 / 25% 25%; }
@@ -357,7 +372,7 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 /* Review cards */
 .plot { overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-well); cursor: pointer; }
 .plot svg { display: block; }
-.key { margin-left: 4px; color: var(--muted); }
+.key { margin-left: 4px; color: var(--muted); white-space: nowrap; }
 .key::before { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--grade); content: ''; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; }
 .tabs button { min-height: 30px; }
@@ -503,11 +518,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   .games .finished { white-space: normal; }
   .games td b { overflow-wrap: anywhere; }
 }
-/* On the narrowest of these, the game count takes its own line, so the username box and Import PGN stay together. */
-@media (min-width: 641px) and (max-width: 720px) {
-  .library .titlebar > .muted { flex-basis: 100%; }
-  .library .titlebar .gap { display: none; }
-}
 /* Between phone and computer, the puzzle controls take a line of their own under the title. */
 @media (min-width: 641px) and (max-width: 900px) {
   .training .titlebar { row-gap: 5px; }
@@ -542,7 +552,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   .library h1 { letter-spacing: -0.2px; }
   .welcome { margin-top: 0; }
   .library .titlebar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 8px; }
-  .library .titlebar .gap { display: none; }
   .library .titlebar > h1 { grid-area: 1 / 1; }
   .library .titlebar > .muted { grid-area: 2 / 1; margin: 0; white-space: normal; }
   .library .titlebar > button { grid-row: 1 / 3; }

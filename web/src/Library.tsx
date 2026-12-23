@@ -297,14 +297,20 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
               {loaded.size}/{months.length}&nbsp;months
               {!phone && loaded.size === 1 && ` · ${list}`}
             </span>
-            <span className="gap" />
-            {(!phone || renaming) && usernameForm}
-            {phone && (
-              <button className="square" aria-label="Refresh games" onClick={() => loadPlayer(player)}>
-                <Icon name="refresh" className="accent" />
-              </button>
+            {phone ? (
+              <>
+                {renaming && usernameForm}
+                <button className="square" aria-label="Refresh games" onClick={() => loadPlayer(player)}>
+                  <Icon name="refresh" className="accent" />
+                </button>
+                {importer}
+              </>
+            ) : (
+              <div className="row actions">
+                {usernameForm}
+                {importer}
+              </div>
             )}
-            {importer}
           </div>
         ) : (
           <section className="card welcome">

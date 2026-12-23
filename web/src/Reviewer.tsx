@@ -393,7 +393,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
         </section>
         <div className="panel">
           <section className="card">
-            <div className="row">
+            <div className="row wrap">
               <h2>
                 <Icon name="chart" className="accent" /> Match momentum
               </h2>

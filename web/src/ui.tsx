@@ -10,9 +10,19 @@ export interface Tone {
   ink: string;
 }
 
-const tone = (name: string): Tone => ({ fill: `var(--${name}-fill)`, on: `var(--${name}-on)`, ink: `var(--${name}-ink)` });
+/** A grade's colors also include one for the board, which stays the same whatever surrounds it. */
+export interface GradeTone extends Tone {
+  mark: string;
+}
 
-export const GRADES: Record<Grade, Tone> = {
+const tone = (name: string): GradeTone => ({
+  fill: `var(--${name}-fill)`,
+  on: `var(--${name}-on)`,
+  ink: `var(--${name}-ink)`,
+  mark: `var(--${name}-mark)`,
+});
+
+export const GRADES: Record<Grade, GradeTone> = {
   Brilliant: tone('brilliant'),
   Best: tone('best'),
   Book: tone('book'),
@@ -22,7 +32,7 @@ export const GRADES: Record<Grade, Tone> = {
   Blunder: tone('blunder'),
   'Allows mate': tone('blunder'),
   'Missed mate': tone('mistake'),
-  'Found mate': { fill: 'var(--accent)', on: 'var(--on-accent)', ink: 'var(--accent)' },
+  'Found mate': { fill: 'var(--accent)', on: 'var(--on-accent)', ink: 'var(--accent)', mark: 'var(--found-mark)' },
 };
 
 const NEUTRAL: Tone = { fill: 'var(--surface-hover)', on: 'var(--text)', ink: 'var(--muted)' };

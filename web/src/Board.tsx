@@ -62,13 +62,13 @@ const badge = (square: Key, name: string, color: string, content: string, opacit
   },
 });
 const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>) =>
-  badge(square, 'grade-icon', GRADES[label].ink, ICONS[label], provisional ? 0.65 : 1);
+  badge(square, 'grade-icon', GRADES[label].mark, ICONS[label], provisional ? 0.65 : 1);
 const cross = (square: Key) =>
   badge(square, 'miss-icon', 'var(--arrow-played)', '<path d="M75 11l14 14M89 11L75 25" stroke="var(--mark-light)" stroke-width="5" stroke-linecap="round"/>');
 
 /** The last move's squares take on its grade, light enough for a piece to stand out on them. */
 const tint = (grade: Grade) =>
-  `color-mix(in srgb, color-mix(in srgb, ${GRADES[grade].ink} 60%, var(--mark-light)) 85%, transparent)`;
+  `color-mix(in srgb, color-mix(in srgb, ${GRADES[grade].mark} 60%, var(--mark-light)) 85%, transparent)`;
 
 export function Board({ ply, bottom, arrows, grade, hint, score, animate, slideMs = SLIDE_MS, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
