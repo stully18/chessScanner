@@ -12,13 +12,19 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
-async function open(page: Page, pgn: string, side = 'Ben') {
+/** Opens a pasted game on its summary. */
+async function load(page: Page, pgn: string, side = 'Ben') {
   await page.goto('/');
   await page.getByRole('button', { name: 'Import PGN' }).click();
   await page.getByLabel('Or paste a PGN').fill(pgn);
   await page.getByRole('radio', { name: side }).check();
   await page.getByRole('button', { name: 'Review game' }).click();
 }
+async function open(page: Page, pgn: string, side?: string) {
+  await load(page, pgn, side);
+  await page.getByRole('button', { name: 'Start review' }).click();
+}
+const overview = (page: Page) => page.getByRole('region', { name: 'Game summary' });
 const title = (page: Page) => page.getByRole('region', { name: 'Move review' }).getByRole('heading');
 const complete = (page: Page) => expect(page.getByRole('status')).toHaveText('Review complete', { timeout: 60_000 });
 
@@ -62,9 +68,6 @@ test('replays, grades and compares a game', async ({ page }, info) => {
   await expect(title(page)).toHaveText('3... Nf6');
   await expect(page.getByRole('button', { name: /3\.\.\. Nf6 Allows mate · verified/ })).toBeVisible();
 
-  await page.keyboard.press('Home');
-  await page.getByRole('button', { name: /Largest verified swing/ }).click();
-  await expect(title(page)).toHaveText('3... Nf6');
   await page.keyboard.press('Home');
   await page.keyboard.press('Control+ArrowRight');
   await expect(title(page)).toHaveText('3... Nf6');
@@ -114,6 +117,55 @@ test('replays, grades and compares a game', async ({ page }, info) => {
   await expect(icon).toHaveCount(0);
 });
 
+test('sums up the game first, and leads to its moves', async ({ page }) => {
+  await load(page, GAME);
+  const card = overview(page);
+  await expect(card.getByRole('progressbar')).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+  await expect(card.getByRole('table')).toHaveCount(0);
+  await complete(page);
+  await expect(card.getByRole('progressbar')).toHaveCount(0);
+  const figures = card.getByRole('row', { name: /^Accuracy/ }).getByRole('cell');
+  await expect(figures).toHaveText([/^\d+$/, /^\d+$/]);
+  const [white, black] = (await figures.allTextContents()).map(Number);
+  expect(white).toBeGreaterThan(black);
+  await expect(card.getByRole('rowheader', { name: 'Blunder' })).toBeVisible();
+  await expect(card.getByRole('rowheader', { name: 'Missed mate' })).toHaveCount(0);
+
+  // A key moment leads to its move, and the summary comes back without moving the board.
+  await card.getByRole('listitem').getByRole('button', { name: /3\.\.\. Nf6/ }).click();
+  await expect(title(page)).toHaveText('3... Nf6');
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'Summary' }).click();
+  await expect(page.locator('.grade-icon')).toHaveText('??');
+  await expect(card.getByRole('button', { name: 'Back to moves' })).toBeVisible();
+
+  // A count lists its moves.
+  const count = card.getByRole('button', { name: 'Allows mate, Black: 1' });
+  await count.click();
+  await expect(count).toHaveAttribute('aria-expanded', 'true');
+  await card.getByRole('button', { name: '3... Nf6', exact: true }).click();
+  await expect(title(page)).toHaveText('3... Nf6');
+
+  // A reopened review keeps its result, and any step leaves the summary.
+  await page.keyboard.press('Home');
+  await page.getByRole('button', { name: 'Library' }).last().click();
+  await page.getByRole('button', { name: 'Reviewer' }).click();
+  await expect(figures).toHaveText([String(white), String(black)]);
+  await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('1. e4');
+});
+
+test('keeps an early start on its move when the summary is ready', async ({ page }) => {
+  await load(page, GAME);
+  const plot = (await page.locator('.plot').boundingBox())!;
+  await page.mouse.click(plot.x + plot.width - 9, plot.y + 20);
+  await expect(title(page)).toHaveText('4. Qxf7#');
+  await complete(page);
+  await expect(title(page)).toHaveText('4. Qxf7#');
+  await expect(overview(page)).toHaveCount(0);
+});
+
 test('enters and leaves variations while analysis runs', async ({ page }) => {
   await open(page, GAME);
   await page.keyboard.press('ArrowRight');
@@ -147,6 +199,8 @@ test('keeps replay and export working without an engine', async ({ page }) => {
   await page.route('**/engine/**', (route) => route.abort());
   await open(page, GAME);
   await expect(page.getByRole('status')).toHaveText(/Analysis unavailable/, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Summary' }).click();
+  await expect(overview(page)).toContainText('Accuracy is unavailable');
   await page.keyboard.press('End');
   await expect(title(page)).toHaveText('4. Qxf7#');
   const saving = page.waitForEvent('download');
@@ -167,6 +221,7 @@ test('explains a bad PGN and can switch games mid-analysis', async ({ page }) =>
   await page.getByLabel('Or paste a PGN').fill('1. d4 d5 *');
   await page.getByRole('button', { name: 'Review game' }).click();
   await complete(page);
+  await page.getByRole('button', { name: 'Start review' }).click();
   await expect(page.getByText('0 / 2 plies')).toBeVisible();
 });
 
@@ -182,6 +237,10 @@ test('marks opening moves as Book and names the opening', async ({ page }) => {
   await expect(page.locator('.cg-shapes line')).toHaveCount(0);
   await expect(page.getByText('Best:')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('book.png') });
+  await page.getByRole('button', { name: 'Summary' }).click();
+  await overview(page).getByRole('button', { name: /^Book, White: \d/ }).click();
+  await overview(page).getByRole('button', { name: '1. e4', exact: true }).click();
+  await expect(title(page)).toHaveText('1. e4');
   // The name stays after the book ends, and the engine grades the rest.
   await page.keyboard.press('End');
   await expect(page.getByText(/^Sicilian Defense/)).toBeVisible();

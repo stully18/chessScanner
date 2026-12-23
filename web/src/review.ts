@@ -194,6 +194,8 @@ export class Review {
   openings: string[] = [];
   /** The last ply of known opening moves. */
   private book = 0;
+  /** Whether every move has been analyzed and every deeper check is done. */
+  complete = false;
   branch: Ply | null = null;
   /** The ply the variation starts from. */
   origin = 0;

@@ -31,6 +31,12 @@ async function review(page: Page) {
   await page.getByLabel('Or paste a PGN').fill(GAME);
   await page.getByRole('radio', { name: 'Ann' }).check();
   await page.getByRole('button', { name: 'Review game' }).tap();
+  // The summary comes right after the board, ahead of the chart.
+  const card = page.getByRole('region', { name: 'Game summary' });
+  expect((await card.boundingBox())!.y).toBeLessThan((await page.locator('.plot').boundingBox())!.y);
+  await fits(page);
+  await page.getByRole('button', { name: 'Start review' }).tap();
+  await page.evaluate(() => scrollTo(0, 0));
   await expect(title(page)).toHaveText('Starting position');
 }
 
@@ -117,6 +123,11 @@ test('fits the board and its buttons above the tabs, and replays by tapping', as
   await expect(title(page)).toHaveText('1. e4');
   await expect(page.getByRole('status')).toHaveText('Review complete', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Next turning point' }).tap();
+  await expect(title(page)).toHaveText('3... Nf6');
+  await page.getByRole('button', { name: 'Summary' }).tap();
+  await expect(page.getByRole('row', { name: /^Accuracy/ })).toBeVisible();
+  await fits(page);
+  await page.getByRole('listitem').getByRole('button', { name: /Nf6/ }).tap();
   await expect(title(page)).toHaveText('3... Nf6');
   await page.getByRole('button', { name: 'Before move' }).tap();
   await expect(page.getByRole('button', { name: 'After move' })).toBeVisible();
