@@ -58,6 +58,8 @@ test('keeps loaded games when a refresh fails, and clears them for another playe
   await page.getByRole('button', { name: 'Load games' }).click();
   const rows = page.getByRole('table', { name: 'Recent games' }).locator('tbody tr');
   await expect(rows).toHaveCount(2);
+  // The form moved into the title row, and focus went with it.
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeFocused();
   expect(page.url()).toContain(`?player=${player}`);
 
   await expect(page.getByRole('status')).toHaveText(/Archive ready/);
@@ -74,4 +76,11 @@ test('keeps loaded games when a refresh fails, and clears them for another playe
   await expect(rows).toHaveCount(0);
   // With no games to list, there is no empty table either.
   await expect(page.getByRole('table')).toHaveCount(0);
+});
+
+test('says so when the loaded months hold no games', async ({ page }) => {
+  await page.route(`${base}2026/12`, (route) => route.fulfill({ headers, json: { games: [] } }));
+  await page.goto(`/?player=${player}`);
+  await expect(page.getByText('Loaded 2/2 months')).toBeVisible();
+  await expect(page.getByText('No games in the loaded months.')).toBeVisible();
 });

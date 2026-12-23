@@ -34,6 +34,8 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
   const [status, setStatus] = useState('');
   const [failed, setFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const submit = useRef<HTMLButtonElement>(null);
+  const submitted = useRef(false);
   const active = useRef<AbortController | null>(null);
   // An open review reads this later, so it includes months that arrive after the game opened.
   const latest = useRef(loaded);
@@ -61,7 +63,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
   async function load(who: string, wanted: string[], signal: AbortSignal, enough = Infinity, refresh = false) {
     let count = 0;
     for (const [i, m] of wanted.entries()) {
-      setStatus(`Loading ${m}…`);
+      say(`Loading ${m}…`);
       const games = await archive.games(who, m, refresh && i === 0, signal);
       signal.throwIfAborted();
       setLoaded((current) => new Map(current).set(m, games));
@@ -109,6 +111,11 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
     if (name) loadPlayer(name);
     return () => active.current?.abort();
   }, []);
+
+  // The first visit's form moves into the title row, so give focus back. A phone hides the form there.
+  useEffect(() => {
+    if (player && submitted.current) submit.current?.focus();
+  }, [!player]);
 
   function loadMonths(wanted: string[]) {
     if (wanted.length) run('Loading archives…', (signal) => load(player, wanted, signal));
@@ -171,6 +178,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
       className="row"
       onSubmit={(event) => {
         event.preventDefault();
+        submitted.current = true;
         loadPlayer(name);
       }}
     >
@@ -186,7 +194,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <button className={player ? '' : 'primary'}>
+      <button ref={submit} className={player ? '' : 'primary'}>
         {player && name.trim().toLowerCase() === player.toLowerCase() ? (
           <>
             <Icon name="refresh" className="accent" /> Refresh
@@ -286,7 +294,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
             <h1>{phone ? 'Recent games' : `${player} / Recent games`}</h1>
             <span className="muted mono" title={list}>
               {games.length} games · {!phone && 'Loaded '}
-              {loaded.size}/{months.length} months
+              {loaded.size}/{months.length}&nbsp;months
               {!phone && loaded.size === 1 && ` · ${list}`}
             </span>
             <span className="gap" />
@@ -395,6 +403,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
         <p role="status" className={failed ? 'notice failed' : status && !games.length ? 'notice' : 'muted'}>
           {status}
         </p>
+        {player && !games.length && loaded.size > 0 && <p className="card muted empty">No games in the loaded months.</p>}
         {games.length > 0 &&
           (rows.length ? (
             <div className="card games">{phone ? cards : table}</div>
