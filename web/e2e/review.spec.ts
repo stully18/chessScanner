@@ -189,6 +189,16 @@ test('switches the review tabs from the keyboard without stepping the game', asy
   await expect(overview(page)).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(title(page)).toHaveText('1... e5');
+
+  // End selects the moves while the Summary tab keeps the focus. The next arrow still goes to the other tab.
+  await summary.click();
+  await summary.focus();
+  await page.keyboard.press('End');
+  await expect(moves).toHaveAttribute('aria-selected', 'true');
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(moves).toBeFocused();
+  await expect(moves).toHaveAttribute('aria-selected', 'true');
 });
 
 test('keeps an early start on its move when the summary is ready', async ({ page }) => {

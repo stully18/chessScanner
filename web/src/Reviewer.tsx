@@ -160,8 +160,11 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
-    setOverview(!overview);
-    event.currentTarget.querySelector<HTMLElement>('[aria-selected="false"]')!.focus();
+    // Go by the focused tab: Home, End or a jump can select the other one while the focus stays.
+    const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const next = tabs[1 - tabs.indexOf(event.target as HTMLElement)];
+    setOverview(next.id === 'summary-tab');
+    next.focus();
   }
 
   function step(direction: 1 | -1, jump = false, repeat = false) {

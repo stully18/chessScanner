@@ -35,7 +35,7 @@ export function Puzzles() {
   /** The kind of puzzle being loaded. */
   const [wanted, setWanted] = useState<Difficulty | null>(puzzle?.difficulty ?? null);
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState<{ text: string; icon?: IconName }>({ text: '' });
+  const [status, setStatus] = useState<{ text: string; icon?: IconName; bad?: boolean }>({ text: '' });
   /** Counts wrong moves since the last status change, to restart the flash. */
   const [wrong, setWrong] = useState(0);
   /** The puzzle a hint was asked for. Every correct move makes a new one, which clears the hint. */
@@ -58,10 +58,15 @@ export function Puzzles() {
     kept = puzzle && { puzzle: replying ? step(puzzle) : puzzle, shown };
   }, [puzzle, shown]);
 
-  /** Shows a message under the objective. The `close` icon marks one that went wrong. */
+  /** Shows a message under the objective. */
   function report(text: string, icon?: IconName) {
     setWrong(0);
     setStatus({ text, icon });
+  }
+
+  /** Shows that something went wrong. */
+  function fail(text: string) {
+    setStatus({ text, icon: 'close', bad: true });
   }
 
   /** Puts a puzzle on the board, ready to solve. */
@@ -92,7 +97,8 @@ export function Puzzles() {
       (error: Error) => {
         if (signal.aborted) return;
         setLoading(false);
-        report(error.message, 'close');
+        setWrong(0);
+        fail(error.message);
       },
     );
   }
@@ -131,7 +137,7 @@ export function Puzzles() {
     if (!next) {
       count('miss');
       setWrong(wrong + 1);
-      setStatus({ text: 'Incorrect move. Try again.', icon: 'close' });
+      fail('Incorrect move. Try again.');
       return false;
     }
     // The player's move stands for a moment, and then the opponent replies.
@@ -243,7 +249,7 @@ export function Puzzles() {
             </div>
             {/* Phones leave out how to move, to keep the buttons near the board. */}
             <p className={solving ? 'muted wide-only' : 'muted'}>{advice}</p>
-            <p role="status" className={status.text ? `notice${status.icon === 'close' ? ' bad' : ''}` : undefined}>
+            <p role="status" className={status.text ? `notice${status.bad ? ' bad' : ''}` : undefined}>
               {status.text && (
                 <>
                   {status.icon && <Icon name={status.icon} />}
@@ -277,8 +283,8 @@ export function Puzzles() {
               </div>
             )}
           </section>
-          <section className="card session-card" aria-label="Today's session">
-            <h2>Today's session</h2>
+          <section className="card session-card" aria-label="This session">
+            <h2>This session</h2>
             <dl className="session">
               <div title="Puzzles you finished yourself">
                 <dt>Solved</dt>

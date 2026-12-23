@@ -22,7 +22,8 @@
   --on-accent: #fff;
   --error: #ba1a1a;
   --scrim: rgb(29 27 22 / 0.6);
-  /* The arrow on a drop-down. It is an image, so it can't use --muted: keep the two the same color. */
+  /* The arrow on a drop-down. It is an image, so it can't use --muted:
+     keep the two the same color. A dark theme must override both. */
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960' fill='%234a4455'%3E%3Cpath d='M480-344 240-584l43-43 197 197 197-197 43 43Z'/%3E%3C/svg%3E");
 
   /* The board, and what is drawn on it. */
@@ -134,7 +135,7 @@ button:disabled kbd { color: inherit; }
 .badge.done { background: var(--best-fill); color: var(--best-on); }
 .badge.source { background: var(--brilliant-fill); color: var(--brilliant-on); }
 .score, .move, .figure { font: 700 20px/24px var(--mono); letter-spacing: -0.3px; }
-.score { color: var(--accent); }
+.score { color: var(--accent); white-space: nowrap; }
 .chip {
   padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-well); color: var(--muted);
   font: 500 12px/16px var(--mono); white-space: pre;
@@ -159,7 +160,7 @@ button:disabled kbd { color: inherit; }
 }
 .segments button { min-height: 26px; padding: 4px 12px; border: 0; border-radius: 4px; background: none; color: var(--muted); }
 @media (hover: hover) {
-  .segments button:hover:enabled { background: var(--surface-bar); color: var(--text); }
+  .segments button:hover:enabled:not([aria-current], [aria-pressed='true'], [aria-selected='true']) { background: var(--surface-bar); color: var(--text); }
 }
 .segments button[aria-current], .segments button[aria-pressed='true'] { background: var(--surface-hover); color: var(--accent); }
 .segments button:disabled { color: var(--outline); }
@@ -309,7 +310,7 @@ dialog::backdrop { background: var(--scrim); }
 .eval:where(.white-below.white-ahead, .black-below.black-ahead) span { bottom: 4px; }
 .eval:where(.white-below.black-ahead, .black-below.white-ahead) span { top: 4px; }
 cg-board { border-radius: 4px; background: conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0) 0 0 / 25% 25%; }
-cg-board piece { background-position: center; background-repeat: no-repeat; background-size: 86%; }
+cg-board piece { background-position: center; background-repeat: no-repeat; background-size: 80%; }
 /* A two-tone ring, so one of its tones stands out on either square color. */
 cg-board square.best-from { box-shadow: inset 0 0 0 4px var(--accent-strong), inset 0 0 0 6px var(--mark-light); }
 cg-board square.last-move { background: var(--grade, var(--board-highlight)); }
@@ -349,7 +350,6 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 .promotion button { position: relative; width: 20%; aspect-ratio: 1; min-height: 0; padding: 0; background: var(--board-highlight); }
 .promotion piece { width: 100%; height: 100%; }
 .promotion .cancel { width: 60%; aspect-ratio: auto; padding: 7px; background: var(--surface-hover); }
-
 
 .wrong { display: block; color: var(--error); font-weight: 600; animation: wrong 420ms forwards; }
 @keyframes wrong { from { background: var(--blunder-fill); } to { background: transparent; } }
@@ -391,7 +391,7 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
   background: none; font: 500 13px/18px var(--mono);
 }
 @media (hover: hover) {
-  .moves button:hover:enabled { background: var(--surface-bar); }
+  .moves button:hover:enabled:not([aria-current]) { background: var(--surface-bar); }
 }
 .moves button:focus-visible { outline-offset: -2px; }
 .moves button[aria-current] { background: var(--surface-hover); color: var(--accent); box-shadow: inset 2px 0 var(--accent); }
@@ -433,7 +433,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   text-decoration: underline var(--accent); text-underline-offset: 4px;
 }
 @media (hover: hover) {
-  .grades td > button:hover:enabled { background: var(--surface-hover); }
+  .grades td > button:hover:enabled:not([aria-expanded='true']) { background: var(--surface-hover); }
 }
 .grades td > button[aria-expanded='true'] { background: var(--surface-well); color: var(--accent); font-weight: 700; }
 .picks { gap: 6px; padding: 8px 0; }
@@ -474,7 +474,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .objective { gap: 16px; padding: 20px; }
 .objective h2 { font-size: 18px; line-height: 24px; }
 .objective > .muted { font-size: 14px; line-height: 20px; text-wrap: balance; }
-.objective > [role='status']:empty { margin-top: -16px; }
+/* Out of the flow, so it takes no gap, but still there to announce what comes next. */
+.objective > [role='status']:empty { position: absolute; }
 .objective .footer { gap: 10px; padding-top: 12px; }
 .objective .footer button { padding-inline: 14px; }
 .objective .footer .quiet { background: var(--surface-well); }
@@ -497,7 +498,20 @@ progress::-moz-progress-bar { background: var(--accent); }
   .titlebar { flex-wrap: wrap; }
   .board-card > * { --size: round(down, min(560px, 100cqw - var(--bar), max(260px, 100dvh - 110px)), 8px); }
   .moves { max-height: 420px; }
-  .games :is(th, td) { padding-inline: 10px; }
+  /* Cells and long names wrap, so the Review button stays in view. */
+  .games :is(th, td) { padding-inline: 8px; white-space: normal; }
+  .games .finished { white-space: normal; }
+  .games td b { overflow-wrap: anywhere; }
+}
+/* On the narrowest of these, the game count takes its own line, so the username box and Import PGN stay together. */
+@media (min-width: 641px) and (max-width: 720px) {
+  .library .titlebar > .muted { flex-basis: 100%; }
+  .library .titlebar .gap { display: none; }
+}
+/* Between phone and computer, the puzzle controls take a line of their own under the title. */
+@media (min-width: 641px) and (max-width: 900px) {
+  .training .titlebar { row-gap: 5px; }
+  .training .titlebar .gap { flex-basis: 100%; }
 }
 /* Phones. usePhone() in ui.tsx has the same width. */
 @media (max-width: 640px) {
@@ -623,7 +637,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   .training .objective { gap: 12px; padding: 16px; }
   .objective h2 { font-size: 15px; line-height: 20px; }
   .objective h2 .icon { display: none; }
-  .objective > [role='status']:empty { margin-top: -12px; }
   .objective .footer { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 8px; padding: 0; border: 0; }
   .objective .footer button { gap: 4px; padding: 0; font-size: 12px; }
   .objective .footer .icon { width: 12px; height: 12px; }
@@ -636,6 +649,8 @@ progress::-moz-progress-bar { background: var(--accent); }
   .library { padding-inline: 12px; }
   .library .titlebar h1 { font-size: 16px; }
   .titlebar:has(.back) .chip { display: none; }
+  /* Room for a long score, such as "White mates in 1", beside the chart's title. */
+  h2:has(~ .score) .icon { display: none; }
   .titlebar:has(.back) [role='status'] { grid-column: 2 / 4; }
 }
 @media (prefers-reduced-motion: reduce) {
