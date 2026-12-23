@@ -44,7 +44,7 @@ Double-click a game or select it and press Enter. Offline, use **Import PGN** wi
 
 - Left and Right step through half-moves. Ctrl+Left and Ctrl+Right jump between significant moves by either player. Select a move to go directly to it.
 - Scores are White-positive. The white bar segment shows White's expected score, including half the draw probability. Click the momentum chart to seek to a position. The vertical line tracks the displayed position. The graph caps the range at ±6 pawns and keeps the exact evaluation above it. The move list identifies provisional and verified turning points. The largest verified swing jumps straight to the move.
-- **Before move** (B) compares the played move in red with the engine choice in purple when they differ. F flips the board without changing the selected player. Home and End go to the first and last positions. Player clocks use recorded PGN times when available. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
+- **Before move** (B) compares the played move in red with the engine choice in teal when they differ. F flips the board without changing the selected player. Home and End go to the first and last positions. Player clocks use recorded PGN times when available. Open **Engine details** for the continuation. Click two squares or drag a piece to try a move. Return to game discards the temporary line.
 - **Export PGN** saves the original game, including existing PGN variations. New analysis and branches are session-only. Closing clears the library and reviews. There is no login, telemetry or remote analysis.
 
 ### Training puzzles
