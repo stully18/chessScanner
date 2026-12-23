@@ -342,22 +342,11 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 .cg-wrap coords { opacity: 1; font: 600 12px/16px var(--mono); }
 .cg-wrap coords.ranks { top: 0; left: 3px; }
 .cg-wrap coords.ranks coord { transform: none; }
-.cg-wrap coords.files { bottom: 1px; left: 0; padding: 0; text-align: right; text-transform: none; }
+.cg-wrap coords.files { bottom: 0; left: 0; padding: 0; text-align: right; text-transform: none; }
 .cg-wrap coords.files coord { padding-right: 3px; }
+/* Each letter and number takes the other square's color. */
 .orientation-white coord:nth-child(odd), .orientation-black coord:nth-child(even) { color: var(--board-light); }
 .orientation-white coord:nth-child(even), .orientation-black coord:nth-child(odd) { color: var(--board-dark); }
-/* On dark squares the letter or number gets a chip behind it, where the board has room for one. */
-@media (min-width: 641px) {
-  .cg-wrap coords.ranks { top: 2px; left: 6px; }
-  .cg-wrap coords.files { bottom: 2px; }
-  .cg-wrap coords.files coord { padding-right: 6px; }
-  .cg-wrap coord { position: relative; isolation: isolate; }
-  :is(.orientation-white coord:nth-child(odd), .orientation-black coord:nth-child(even)) { color: var(--text); }
-  :is(.orientation-white coord:nth-child(odd), .orientation-black coord:nth-child(even))::before {
-    position: absolute; z-index: -1; top: 0; left: -4px; width: 15px; height: 16px; border-radius: 4px; background: var(--surface-well); content: '';
-  }
-  .cg-wrap .files coord::before { right: 2px; left: auto; }
-}
 .promotion {
   position: absolute; z-index: 20; inset: 0; display: flex; align-content: center; align-items: center; justify-content: center;
   flex-wrap: wrap; gap: 8px; background: var(--scrim);
