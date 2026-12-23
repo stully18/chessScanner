@@ -81,6 +81,8 @@ test('lists games as cards, tucks filters away, and changes player from the name
   await expect(cards).toHaveCount(2);
   await expect(username).toHaveCount(0);
   await fits(page);
+  const button = cards.first().getByRole('button', { name: /^Review game/ });
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
 
   const speed = page.getByLabel('Time class');
   await expect(speed).toBeHidden();

@@ -53,6 +53,7 @@ test('loads a bookmarked player, filters, and opens a game', async ({ page }) =>
 
 test('keeps loaded games when a refresh fails, and clears them for another player', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Review your Chess.com games' })).toBeVisible();
   await page.getByLabel('Chess.com username').fill(player);
   await page.getByRole('button', { name: 'Load games' }).click();
   const rows = page.getByRole('table', { name: 'Recent games' }).locator('tbody tr');
@@ -71,4 +72,6 @@ test('keeps loaded games when a refresh fails, and clears them for another playe
   await page.getByRole('button', { name: 'Load games' }).click();
   await expect(page.getByRole('status')).toHaveText(/not found/);
   await expect(rows).toHaveCount(0);
+  // With no games to list, there is no empty table either.
+  await expect(page.getByRole('table')).toHaveCount(0);
 });

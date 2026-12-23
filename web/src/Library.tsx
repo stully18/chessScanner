@@ -32,6 +32,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
   const [opponent, setOpponent] = useState('');
   const [more, setMore] = useState(false);
   const [status, setStatus] = useState('');
+  const [failed, setFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
   // An open review reads this later, so it includes months that arrive after the game opened.
@@ -39,14 +40,20 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
   latest.current = loaded;
   const records = () => [...latest.current.values()].flat();
 
+  /** Shows how things stand, styled as an alert when something went wrong. */
+  function say(message: string, wrong = false) {
+    setStatus(message);
+    setFailed(wrong);
+  }
+
   /** Runs one load at a time. Starting another abandons the last one and its results. */
   function run(message: string, task: (signal: AbortSignal) => Promise<string>) {
     active.current?.abort();
     const { signal } = (active.current = new AbortController());
-    setStatus(message);
+    say(message);
     task(signal).then(
-      (done) => signal.aborted || setStatus(done),
-      (error: Error) => signal.aborted || setStatus(`Incomplete · ${error.message}`),
+      (done) => signal.aborted || say(done),
+      (error: Error) => signal.aborted || say(`Incomplete · ${error.message}`, true),
     );
   }
 
@@ -69,7 +76,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
     try {
       key = playerKey(name);
     } catch (error) {
-      setStatus((error as Error).message);
+      say((error as Error).message, true);
       return;
     }
     const changed = key !== player.toLowerCase();
@@ -137,7 +144,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
 
   function open({ game: record, problem }: Row) {
     if (problem) {
-      setStatus(problem);
+      say(problem, true);
       return;
     }
     try {
@@ -151,7 +158,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
       }
       onOpen(review, records);
     } catch (error) {
-      setStatus((error as Error).message);
+      say((error as Error).message, true);
     }
   }
 
@@ -190,8 +197,13 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
       </button>
     </form>
   );
+  const importer = (
+    <button className={player ? 'primary' : ''} onClick={() => dialog.current!.showModal()}>
+      <Icon name="upload" /> Import PGN
+    </button>
+  );
   const older = (
-    <button disabled={!missing.length} onClick={() => loadMonths(missing.slice(0, 1))}>
+    <button className="older" disabled={!missing.length} onClick={() => loadMonths(missing.slice(0, 1))}>
       Load older games
     </button>
   );
@@ -199,8 +211,8 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
     r.problem ? (
       <span className="muted">{r.problem}</span>
     ) : (
-      <button aria-label={`Review game against ${r.opponent}, ${r.finished}`}>
-        <Icon name="play" className="accent" /> Review
+      <button className="primary" aria-label={`Review game against ${r.opponent}, ${r.finished}`}>
+        <Icon name="analytics" /> Review
       </button>
     );
   const table = (
@@ -217,7 +229,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
       <tbody>
         {rows.map((r, i) => (
           <tr key={r.game.url ?? i} onClick={() => open(r)}>
-            <td className="muted mono">{r.finished}</td>
+            <td className="muted mono finished">{r.finished}</td>
             <td>
               <span className={`dot ${r.side.toLowerCase()}`} aria-hidden="true" /> {r.side}{' '}
               <span className="muted mono">{r.rating}</span>
@@ -253,7 +265,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
               {r.side} ({r.rating})
             </span>
             <span className="gap" />
-            <span className="mono">{r.finished}</span>
+            <span className="mono finished">{r.finished}</span>
           </div>
           <div className="row footer">
             <span className="muted mono">
@@ -269,25 +281,34 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
   return (
     <>
       <main className="workspace library">
-        <div className="row wrap titlebar">
-          <h1>{!player ? 'Review your Chess.com games' : phone ? 'Recent games' : `${player} / Recent games`}</h1>
-          {player && (
+        {player ? (
+          <div className="row wrap titlebar">
+            <h1>{phone ? 'Recent games' : `${player} / Recent games`}</h1>
             <span className="muted mono" title={list}>
               {games.length} games · {!phone && 'Loaded '}
               {loaded.size}/{months.length} months
+              {!phone && loaded.size === 1 && ` · ${list}`}
             </span>
-          )}
-          <span className="gap" />
-          {(!phone || !player || renaming) && usernameForm}
-          {phone && player && (
-            <button className="square" aria-label="Refresh games" onClick={() => loadPlayer(player)}>
-              <Icon name="refresh" className="accent" />
-            </button>
-          )}
-          <button className={player ? 'primary' : ''} onClick={() => dialog.current!.showModal()}>
-            <Icon name="upload" /> Import PGN
-          </button>
-        </div>
+            <span className="gap" />
+            {(!phone || renaming) && usernameForm}
+            {phone && (
+              <button className="square" aria-label="Refresh games" onClick={() => loadPlayer(player)}>
+                <Icon name="refresh" className="accent" />
+              </button>
+            )}
+            {importer}
+          </div>
+        ) : (
+          <section className="card welcome">
+            <h1>Review your Chess.com games</h1>
+            <p className="muted">
+              Enter a username to load public games, or import a PGN. Stockfish runs on this device, so your games are
+              never uploaded.
+            </p>
+            {usernameForm}
+            {importer}
+          </section>
+        )}
         {player && (
           <>
             <section className="stats" aria-label="Summary of the games shown">
@@ -297,9 +318,9 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
                 </span>
                 <span className="figure">{rows.length}</span>
               </div>
-              <div className="card stat">
+              <div className="card stat record">
                 <span className="label">
-                  Win / Draw / Loss <Icon name="trend" className="accent" />
+                  {phone ? 'Record' : 'Win / Draw / Loss'} <Icon name="trend" />
                 </span>
                 <span>
                   <span className="figure">
@@ -323,6 +344,9 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
                   onChange={(event) => setOpponent(event.target.value)}
                 />
               </label>
+              <Choice label="Result" all="All results" options={RESULTS} value={result} onChange={setResult} />
+              <Choice label="Color" all="Both sides" options={['White', 'Black']} value={side} onChange={setSide} />
+              <Choice label="Time class" className="extra" all="All classes" options={SPEEDS} value={speed} onChange={setSpeed} />
               <input
                 type="date"
                 className="extra"
@@ -330,13 +354,9 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
                 value={day}
                 onChange={(event) => chooseDay(event.target.value)}
               />
-              <Choice label="Result" all="All results" options={RESULTS} value={result} onChange={setResult} />
-              <Choice label="Color" all="Both sides" options={['White', 'Black']} value={side} onChange={setSide} />
-              <Choice label="Time class" className="extra" all="All classes" options={SPEEDS} value={speed} onChange={setSpeed} />
-              <span className="gap" />
               <select
                 aria-label="Archive month"
-                className="extra"
+                className="extra mono"
                 value={month}
                 disabled={!months.length}
                 onChange={(event) => {
@@ -372,21 +392,18 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
             </section>
           </>
         )}
-        {!player && (
-          <p className="card muted">
-            Enter a username to load public games, or import a PGN. Stockfish runs on this device, so your games are
-            never uploaded.
-          </p>
-        )}
-        <p role="status" className="muted">
+        <p role="status" className={failed ? 'notice failed' : status && !games.length ? 'notice' : 'muted'}>
           {status}
         </p>
-        {player && (
-          <div className="card games">
-            {phone ? cards : table}
-            {!rows.length && games.length > 0 && <p className="muted empty">No loaded games match these filters.</p>}
-          </div>
-        )}
+        {games.length > 0 &&
+          (rows.length ? (
+            <div className="card games">{phone ? cards : table}</div>
+          ) : (
+            <p className="card muted empty">
+              <Icon name="search" />
+              No loaded games match these filters.
+            </p>
+          ))}
         {phone && missing.length > 0 && older}
       </main>
       <dialog ref={dialog} aria-label="Import PGN" className="card">
