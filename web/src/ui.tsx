@@ -51,11 +51,16 @@ interface BadgeProps {
   tone: Tone;
   /** Adds the grade's board icon before the text. */
   grade?: Grade;
+  /** Shows only an outline, for a grade that can still change. */
+  provisional?: boolean;
 }
 
-export function Badge({ children, tone, grade }: BadgeProps) {
+export function Badge({ children, tone, grade, provisional }: BadgeProps) {
   return (
-    <span className="badge" style={{ background: tone.fill, color: tone.on }}>
+    <span
+      className={provisional ? 'badge provisional' : 'badge'}
+      style={provisional ? { color: tone.ink } : { background: tone.fill, color: tone.on }}
+    >
       {grade && <svg viewBox="66 2 32 32" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[grade] }} />}
       {children}
     </span>

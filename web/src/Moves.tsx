@@ -14,7 +14,8 @@ interface CellProps {
 }
 
 const Cell = memo(function Cell({ n, san, title, grade, verified, current, onSelect }: CellProps) {
-  const state = grade && TURNS.has(grade) ? (verified ? ' · verified' : ' · provisional') : '';
+  const turn = !!grade && TURNS.has(grade);
+  const state = turn ? (verified ? ' · verified' : ' · provisional') : '';
   const description = `${title}${grade ? `  ${grade}` : ''}${state}`;
   return (
     <button
@@ -22,11 +23,14 @@ const Cell = memo(function Cell({ n, san, title, grade, verified, current, onSel
       aria-current={current ? 'true' : undefined}
       aria-label={description}
       title={description}
-      className={grade && TURNS.has(grade) && !verified ? 'provisional' : undefined}
       onClick={() => onSelect(n)}
     >
       <span>{san}</span>
-      {grade && <Badge tone={GRADES[grade]}>{grade}</Badge>}
+      {grade && (
+        <Badge tone={GRADES[grade]} provisional={turn && !verified}>
+          {grade}
+        </Badge>
+      )}
     </button>
   );
 });

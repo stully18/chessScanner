@@ -3,9 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { display, type Review, type Score, TURNS } from './review.ts';
 import { GRADES, usePhone } from './ui.tsx';
 
-const HEIGHT = 104;
-const MIDDLE = HEIGHT / 2;
 const EDGE = 9;
+const LEGEND = ['Blunder', 'Best', 'Book'] as const;
 
 const pawns = ({ cp, mate, result }: Score) => {
   if (mate !== null) return result === '0-1' || mate < 0 ? -600 : 600;
@@ -14,6 +13,8 @@ const pawns = ({ cp, mate, result }: Score) => {
 
 export function Momentum({ review, focus, onSelect }: { review: Review; focus: number; onSelect: (n: number) => void }) {
   const phone = usePhone();
+  const height = phone ? 78 : 110;
+  const middle = height / 2;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(480);
   const [hover, setHover] = useState<number | null>(null);
@@ -31,7 +32,7 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
   };
   const points = review.moves.map((_, n) => {
     const score = review.scores.get(n);
-    return score && { n, x: EDGE + n * step, y: MIDDLE - (pawns(score) * (MIDDLE - EDGE)) / 600 };
+    return score && { n, x: EDGE + n * step, y: middle - (pawns(score) * (middle - EDGE)) / 600 };
   });
   // The viewed move is drawn last, on top of its neighbors.
   const dots = points
@@ -53,11 +54,11 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
       >
         <svg
           width={width}
-          height={HEIGHT}
+          height={height}
           role="img"
           aria-label="Match momentum. Higher favors White. Use the move list to navigate."
         >
-          <line x1={EDGE} x2={width - EDGE} y1={MIDDLE} y2={MIDDLE} stroke="var(--line)" strokeDasharray="4 3" />
+          <line x1={EDGE} x2={width - EDGE} y1={middle} y2={middle} stroke="var(--line)" strokeDasharray="4 3" />
           {points.map((p, i) => {
             const before = points[i - 1];
             return (
@@ -65,7 +66,7 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
               before && (
                 <g key={i}>
                   <path
-                    d={`M${before.x} ${MIDDLE}V${before.y}L${p.x} ${p.y}V${MIDDLE}Z`}
+                    d={`M${before.x} ${middle}V${before.y}L${p.x} ${p.y}V${middle}Z`}
                     fill="var(--accent-strong)"
                     fillOpacity="0.16"
                   />
@@ -74,15 +75,16 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
               )
             );
           })}
-          <line x1={x} x2={x} y1="4" y2={HEIGHT - 4} stroke="var(--outline)" strokeDasharray="1 3" />
+          <line x1={x} x2={x} y1="4" y2={height - 4} stroke="var(--outline)" strokeDasharray="1 3" />
           {dots.map(({ n, x, y, grade, current }) => (
             <circle
               key={n}
               cx={x}
               cy={y}
-              r={current ? 5.5 : grade && TURNS.has(grade) ? 4 : 2.6}
+              r={current ? 6 : grade && TURNS.has(grade) ? 4 : 3}
               fill={current ? 'var(--surface-raised)' : grade ? GRADES[grade].ink : 'var(--accent)'}
-              stroke="var(--text)"
+              stroke={current ? 'var(--text)' : undefined}
+              strokeWidth="1.5"
             />
           ))}
         </svg>
@@ -90,16 +92,17 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
       <div className="row small">
         <span className="muted">
           {hover === null
-            ? `${phone ? 'Tap' : 'Click'} the chart to jump to a move`
+            ? phone
+              ? 'Tap to jump'
+              : 'Click any point to jump to move'
             : `${review.moves[hover]}   ${hovered ? display(hovered) : 'Pending'}   ${review.labels.get(hover) ?? ''}`}
         </span>
         <span className="gap" />
-        <span className="key" style={{ color: GRADES.Blunder.ink }}>
-          Blunder
-        </span>
-        <span className="key" style={{ color: GRADES.Best.ink }}>
-          Best
-        </span>
+        {LEGEND.map((grade) => (
+          <span key={grade} className="key" style={{ '--grade': GRADES[grade].ink }}>
+            {grade}
+          </span>
+        ))}
       </div>
     </>
   );

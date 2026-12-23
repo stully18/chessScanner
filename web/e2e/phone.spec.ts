@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { type CDPSession, devices, expect, type Page, test } from '@playwright/test';
+import { type CDPSession, devices, expect, type Locator, type Page, test } from '@playwright/test';
 
 // Safari on this phone leaves 664 pixels of height between its bars.
 const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
@@ -129,7 +129,17 @@ test('fits the board and its buttons above the tabs, and replays by tapping', as
   await expect(page.getByRole('status')).toHaveText('Review complete', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Next turning point' }).tap();
   await expect(title(page)).toHaveText('3... Nf6');
-  await page.getByRole('button', { name: 'Summary' }).tap();
+  // The tabs sit right below the buttons, then the chosen panel, the chart and the moves.
+  const top = async (part: Locator) => (await part.boundingBox())!.y;
+  const [turn, tablist, card, chart, list] = [
+    await top(page.getByRole('button', { name: 'Next turning point' })),
+    await top(page.getByRole('tablist')),
+    await top(page.getByRole('region', { name: 'Move review' })),
+    await top(page.locator('.plot')),
+    await top(page.getByRole('table', { name: /^Move list/ })),
+  ];
+  expect([tablist, turn, list, card, chart].sort((a, b) => a - b)).toEqual([turn, tablist, card, chart, list]);
+  await page.getByRole('tab', { name: 'Summary' }).tap();
   await expect(page.getByRole('row', { name: /^Accuracy/ })).toBeVisible();
   await fits(page);
   await page.getByRole('listitem').getByRole('button', { name: /Nf6/ }).tap();
