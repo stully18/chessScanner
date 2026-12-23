@@ -1,6 +1,15 @@
 import type { Color } from 'chessops/types';
 import { makePgn } from 'chessops/pgn';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  type KeyboardEvent as TabKey,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ArchiveGame } from './archive.ts';
 import { type Arrow, Board } from './Board.tsx';
@@ -145,6 +154,16 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     else seek(n);
   }
 
+  /** Left and Right on a focused tab switch tabs, instead of stepping through the game. */
+  function onTabKey(event: TabKey<HTMLElement>) {
+    if ((event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    setOverview(!overview);
+    event.currentTarget.querySelector<HTMLElement>('[aria-selected="false"]')!.focus();
+  }
+
   function step(direction: 1 | -1, jump = false, repeat = false) {
     const n = jump ? r.jump(direction) : r.cursor + direction;
     if (n !== undefined) seek(n, jump ? 'jump' : repeat ? 'cut' : 'step');
@@ -267,6 +286,21 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const start = r.branch ? n : Math.max(0, n - 1);
   const checked = r.verified.has(n) ? 'verified' : provisional ? 'provisional' : '';
 
+  const tab = (id: string, label: string, selected: boolean) => (
+    <button
+      id={`${id}-tab`}
+      role="tab"
+      aria-selected={selected}
+      aria-controls={selected ? 'review-panel' : undefined}
+      tabIndex={selected ? 0 : -1}
+      // A click leaves the focus alone, so the arrow keys go on stepping through the game.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => setOverview(id === 'summary')}
+    >
+      {label}
+    </button>
+  );
+
   const player = (color: Color) => (
     <Player
       name={h(NAME[color]) ?? '?'}
@@ -367,101 +401,124 @@ export function Reviewer({ review: r, games, onBack }: Props) {
             </div>
             <Momentum review={r} focus={before ? n - 1 : n} onSelect={seek} />
           </section>
-          {overview ? (
-            <Summary
-              review={r}
-              progress={progress}
-              failed={failed}
-              onSelect={leave}
-              onClose={() => leave()}
-            />
-          ) : (
-            <>
-              <section className="card coach" aria-label="Move review">
-                <div className="row wrap">
-                  <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
-                  {label && (
-                    <Badge tone={GRADES[label]} grade={label}>
-                      {label}
-                    </Badge>
-                  )}
-                  <span className="gap" />
-                  {label && best && played && (
-                    <span className="muted mono">
-                      {display(best)} → {display(played)}
-                    </span>
-                  )}
-                </div>
-                {!r.branch && r.openings[n] && <p className="muted opening">{r.openings[n]}</p>}
-                <p>{takeaway}</p>
-                {!r.branch && provisional && !failed && <p className="muted">Checking why…</p>}
-                {!r.branch && why && why.text.length > 0 && <p className="why">{why.text.join(' ')}</p>}
-                {((!r.branch && !!why?.demos.length) || r.branch) && (
+          <div className="segments tabs" role="tablist" aria-label="Review" onKeyDown={onTabKey}>
+            {tab('summary', phone ? 'Summary' : 'Game summary', overview)}
+            {tab('moves', 'Move-by-move', !overview)}
+          </div>
+          <div id="review-panel" className="panel" role="tabpanel" aria-labelledby={overview ? 'summary-tab' : 'moves-tab'}>
+            {overview ? (
+              <Summary
+                review={r}
+                progress={progress}
+                failed={failed}
+                onSelect={leave}
+                onClose={() => leave()}
+              />
+            ) : (
+              <>
+                <section className="card coach" aria-label="Move review">
                   <div className="row wrap">
-                    {r.branch ? (
-                      <button className="primary" onClick={() => seek(n, 'cut')}>
-                        <Icon name="back" /> Return to game
-                      </button>
-                    ) : (
-                      why!.demos.map((demo) => (
-                        <button key={demo.label} onClick={() => show(demo)}>
-                          <Icon name="play" className="accent" /> {demo.label}
-                        </button>
-                      ))
+                    <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
+                    {label && (
+                      <Badge tone={GRADES[label]} grade={label} provisional={provisional}>
+                        {label}
+                      </Badge>
+                    )}
+                    <span className="gap" />
+                    {label && best && played && (
+                      <span className="muted mono">
+                        {display(best)} → {display(played)}
+                      </span>
                     )}
                   </div>
-                )}
-                <div className="row wrap footer">
-                  {!r.branch && preferredSan && !settled && (
-                    <>
-                      <span className="legend">
-                        Best: <b className="best">{preferredSan}</b>
-                      </span>
-                      <span className="legend played">
-                        Played: <b style={{ color: label ? GRADES[label].ink : undefined }}>{r.san(n)}</b>
-                      </span>
-                    </>
+                  {!r.branch && r.openings[n] && <p className="muted opening">{r.openings[n]}</p>}
+                  <p>{takeaway}</p>
+                  {!r.branch && provisional && !failed && <p className="muted">Checking why…</p>}
+                  {!r.branch && why && why.text.length > 0 && <p className="why">{why.text.join(' ')}</p>}
+                  {((!r.branch && !!why?.demos.length) || r.branch) && (
+                    <div className="row wrap">
+                      {r.branch ? (
+                        <button className="primary" onClick={() => seek(n, 'cut')}>
+                          <Icon name="back" /> Return to game
+                        </button>
+                      ) : (
+                        why!.demos.map((demo) => (
+                          <button key={demo.label} onClick={() => show(demo)}>
+                            <Icon name="play" className="accent" /> {demo.label}
+                          </button>
+                        ))
+                      )}
+                    </div>
                   )}
-                  <span className="gap" />
-                  <button className="quiet small" onClick={() => setOverview(true)}>
-                    Summary
-                  </button>
-                  <Popular ply={r.branch ?? r.positions[start]} games={games} />
-                  <button className="quiet small" aria-expanded={details} aria-pressed={details} onClick={() => setDetails(!details)}>
-                    Engine details
-                  </button>
-                </div>
-                {details && (
-                  <p className="info">
-                    {r.settings}
-                    {source && (
-                      <>
-                        {`\nDepth ${source.depth}   ${sanLine(r.branch ?? r.positions[start], source.pv)}`}
-                        {`\nWhite wins/draws/losses per 1000   ${source.wdl.join(' / ')}`}
-                        {n && played && !r.branch ? `\nPlayed ${display(played)} · depth ${played.depth}` : ''}
-                      </>
+                  <div className="footer">
+                    {!r.branch && preferredSan && !settled && (
+                      <div className="row wrap">
+                        <span className="legend">
+                          Best: <b className="best">{preferredSan}</b>
+                        </span>
+                        <span className="legend played">
+                          Played: <b style={{ color: label ? GRADES[label].ink : undefined }}>{r.san(n)}</b>
+                        </span>
+                      </div>
                     )}
-                  </p>
-                )}
-                {details && !r.branch && !!source?.pv.length && (
-                  <button onClick={() => vary(start, follow(r.positions[start], source.pv).ply)}>Explore engine line</button>
-                )}
-              </section>
-              <section className="card moves-card">
-                <div className="row bar">
-                  <h2>Move list</h2>
-                  <span className="gap" />
-                  <span className="muted mono">
-                    {n} / {last} plies{checked && ` · ${checked}`}
-                  </span>
-                </div>
-                <Moves review={r} onSelect={select} />
-              </section>
-            </>
-          )}
+                    <div className="extras">
+                      <Popular ply={r.branch ?? r.positions[start]} games={games} />
+                      <button className="quiet" aria-expanded={details} onClick={() => setDetails(!details)}>
+                        <Icon name="think" className="accent" /> Engine details
+                      </button>
+                      {details && (
+                        <div className="facts">
+                          <dl>
+                            <Fact label="Engine">{r.settings || status}</Fact>
+                            {source && (
+                              <>
+                                <Fact label="Depth">{source.depth}</Fact>
+                                <Fact label="Line">{sanLine(r.branch ?? r.positions[start], source.pv) || '—'}</Fact>
+                                <Fact label="White wins / draws / losses">{source.wdl.join(' / ')} per 1000</Fact>
+                              </>
+                            )}
+                            {source && !!n && played && !r.branch && (
+                              <Fact label="Played">
+                                {display(played)} · depth {played.depth}
+                              </Fact>
+                            )}
+                          </dl>
+                          {!r.branch && !!source?.pv.length && (
+                            <button onClick={() => vary(start, follow(r.positions[start], source.pv).ply)}>
+                              Explore engine line
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+                <section className="card moves-card">
+                  <div className="row bar">
+                    <h2>{phone ? 'Moves' : 'Move list'}</h2>
+                    <span className="gap" />
+                    <span className="muted mono">
+                      {n} / {last} plies{checked && ` · ${checked}`}
+                    </span>
+                  </div>
+                  <Moves review={r} onSelect={select} />
+                </section>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </main>
+  );
+}
+
+/** One labelled line in a block of facts. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 
@@ -490,12 +547,25 @@ function Popular({ ply, games }: { ply: Ply; games: () => ArchiveGame[] }) {
     }
   }
 
+  const result = results.get(key) ?? (pending ? 'Looking up moves…' : '');
+  // "e4, d4 · 50% of 4 games · Loaded Chess.com games". With no games there is no move to pick out.
+  const [moves, ...rest] = result.split(' · ');
+
   return (
     <>
-      <button className="quiet small" disabled={pending} onClick={lookUp}>
-        Most played move
+      <button className="quiet" disabled={pending} onClick={lookUp}>
+        <Icon name="trend" className="accent" /> Most played move
       </button>
-      <span className="muted result" aria-live="polite">{results.get(key) ?? (pending ? 'Looking up moves…' : '')}</span>
+      {/* The result's own element is always there, so a screen reader announces what appears in it. */}
+      <div className={result ? 'facts' : undefined}>
+        <div className="fact">
+          {result && <span className="label">Most played</span>}
+          <span aria-live="polite">
+            {rest.length > 1 ? <b>{moves}</b> : moves}
+            {rest.map((part) => ` · ${part}`)}
+          </span>
+        </div>
+      </div>
     </>
   );
 }
@@ -549,7 +619,7 @@ function Player({ name, rating, color, seconds, result }: PlayerProps) {
       <span className="muted mono">{rating}</span>
       {outcome && (
         <Badge tone={RESULT_TONES[outcome]}>
-          {result} {outcome}
+          {result.replaceAll('-', '–')} {outcome}
         </Badge>
       )}
       <span className="gap" />

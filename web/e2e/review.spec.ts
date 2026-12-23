@@ -141,7 +141,7 @@ test('sums up the game first, and leads to its moves', async ({ page }) => {
   await card.getByRole('listitem').getByRole('button', { name: /3\.\.\. Nf6/ }).click();
   await expect(title(page)).toHaveText('3... Nf6');
   await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: 'Summary' }).click();
+  await page.getByRole('tab', { name: 'Game summary' }).click();
   await expect(page.locator('.grade-icon')).toHaveText('??');
   await expect(card.getByRole('button', { name: 'Back to moves' })).toBeVisible();
 
@@ -159,6 +159,36 @@ test('sums up the game first, and leads to its moves', async ({ page }) => {
   await expect(figures).toHaveText(texts);
   await page.keyboard.press('ArrowRight');
   await expect(title(page)).toHaveText('1. e4');
+});
+
+test('switches the review tabs from the keyboard without stepping the game', async ({ page }) => {
+  await load(page, GAME);
+  const summary = page.getByRole('tab', { name: 'Game summary' });
+  const moves = page.getByRole('tab', { name: 'Move-by-move' });
+  const panel = page.getByRole('tabpanel');
+  await expect(page.getByRole('tablist').getByRole('tab')).toHaveCount(2);
+  await expect(panel).toHaveAccessibleName('Game summary');
+  await summary.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(moves).toBeFocused();
+  await expect(moves).toHaveAttribute('aria-selected', 'true');
+  await expect(summary).toHaveAttribute('aria-selected', 'false');
+  await expect(panel).toHaveAccessibleName('Move-by-move');
+  await expect(title(page)).toHaveText('Starting position');
+  await page.keyboard.press('ArrowLeft');
+  await expect(summary).toBeFocused();
+  await expect(overview(page)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('Starting position');
+
+  // Away from the tabs the arrows step again, also after a tab was clicked.
+  await moves.blur();
+  await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('1. e4');
+  await summary.click();
+  await expect(overview(page)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(title(page)).toHaveText('1... e5');
 });
 
 test('keeps an early start on its move when the summary is ready', async ({ page }) => {
@@ -184,6 +214,9 @@ test('enters and leaves variations while analysis runs', async ({ page }) => {
   await expect(title(page)).toHaveText('1. e4');
   await complete(page);
   await page.getByRole('button', { name: 'Engine details' }).click();
+  for (const label of ['Engine', 'Depth', 'Line', 'White wins / draws / losses', 'Played']) {
+    await expect(page.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) })).toBeVisible();
+  }
   await page.getByRole('button', { name: 'Explore engine line' }).click();
   await expect(title(page)).toHaveText('Variation');
   await page.keyboard.press('ArrowRight');
@@ -204,7 +237,7 @@ test('keeps replay and export working without an engine', async ({ page }) => {
   await page.route('**/engine/**', (route) => route.abort());
   await open(page, GAME);
   await expect(page.getByRole('status')).toHaveText(/Analysis unavailable/, { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Summary' }).click();
+  await page.getByRole('tab', { name: 'Game summary' }).click();
   await expect(overview(page)).toContainText('Accuracy is unavailable');
   await page.keyboard.press('End');
   await expect(title(page)).toHaveText('4. Qxf7#');
@@ -242,7 +275,7 @@ test('marks opening moves as Book and names the opening', async ({ page }) => {
   await expect(page.locator('.cg-shapes line')).toHaveCount(0);
   await expect(page.getByText('Best:')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('book.png') });
-  await page.getByRole('button', { name: 'Summary' }).click();
+  await page.getByRole('tab', { name: 'Game summary' }).click();
   await overview(page).getByRole('button', { name: /^Book, White: \d/ }).click();
   await overview(page).getByRole('button', { name: '1. e4', exact: true }).click();
   await expect(title(page)).toHaveText('1. e4');

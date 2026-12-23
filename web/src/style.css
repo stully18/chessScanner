@@ -37,6 +37,8 @@
   /* Dots and circles that stand for a player. */
   --side-white: #fff;
   --side-black: #32302a;
+  /* Black's share of the evaluation bar. White's is --board-light. */
+  --eval-black: #32302a;
 
   /* Move grades: a badge's fill and the text on it, then an ink for text and dots on light surfaces. */
   --brilliant-fill: #0e7490;
@@ -133,12 +135,11 @@ button:disabled kbd { color: inherit; }
 .badge.source { background: var(--brilliant-fill); color: var(--brilliant-on); }
 .score, .move, .figure { font: 700 20px/24px var(--mono); letter-spacing: -0.3px; }
 .score { color: var(--accent); }
-.chip, .info {
+.chip {
   padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-well); color: var(--muted);
   font: 500 12px/16px var(--mono); white-space: pre;
 }
 .chip.time { color: var(--text); font-size: 13px; }
-.info { padding: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 /* An input with a label or an icon inside its border. */
 .field {
@@ -186,6 +187,8 @@ button:disabled kbd { color: inherit; }
   display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 1200px; margin: 0 auto; padding: 16px 20px 20px;
 }
 .titlebar { gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.back + h1 { margin-left: 2px; }
+.back ~ .chip { padding: 2px 8px; background: var(--surface-card); line-height: 14px; white-space: nowrap; }
 .body { display: grid; align-items: start; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; }
 .panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .card {
@@ -193,11 +196,6 @@ button:disabled kbd { color: inherit; }
   border-radius: 8px; background: var(--surface-card);
 }
 .card.row { flex-direction: row; }
-/* The buttons get their own line below the best and played moves. */
-.footer .legend ~ .gap { flex-basis: 100%; }
-.footer .small { min-height: 30px; padding: 5px 10px; }
-.footer .result { order: 1; width: 100%; }
-.footer .result:empty { margin-top: -8px; }
 .footer { padding-top: 10px; border-top: 1px solid var(--line); }
 
 .open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -286,31 +284,32 @@ dialog::backdrop { background: var(--scrim); }
 /* Board and controls */
 .board-card { --bar: 0px; background: var(--surface-bar); container-type: inline-size; }
 /* The board also shrinks to keep its buttons on a short screen. */
-.board-card > * { --size: round(down, min(560px, 100cqw - var(--bar), max(260px, 100dvh - var(--rest))), 8px); }
-.board-card:has(.eval) { --bar: 40px; --rest: 320px; }
+.board-card > * { --size: round(down, min(var(--most, 560px), 100cqw - var(--bar), max(260px, 100dvh - var(--rest))), 8px); }
+.board-card:has(.eval) { --bar: 40px; --rest: 320px; --most: 600px; }
 .board-card .player { width: var(--size); max-width: 100%; margin: 0 auto; translate: calc(var(--bar) / 2); }
 .seat { display: grid; flex: none; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-well); place-items: center; }
 .seat::after { width: 14px; height: 14px; border: 1px solid var(--outline); border-radius: 50%; background: var(--side-black); content: ''; }
 .seat.white::after { background: var(--side-white); }
 .player .heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.controls { flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.player .chip { padding: 2px 8px; line-height: 18px; }
+.controls { flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 .nav { min-width: 40px; padding: 7px 9px; }
 .nav .icon { width: 20px; height: 20px; }
 .nav.primary { flex-direction: row-reverse; }
 .board { display: flex; gap: 12px; justify-content: center; }
 .puzzle .board-card { --rest: 236px; }
-.squares { position: relative; width: var(--size); height: var(--size); }
+.squares { position: relative; width: var(--size); height: var(--size); border-radius: 4px; outline: 1px solid var(--line); }
 .squares > div:first-child { width: 100%; height: 100%; }
 .blank::after { width: var(--size); height: var(--size); border-radius: 4px; background: var(--surface-well); content: ''; }
-.eval { position: relative; flex: none; overflow: hidden; width: 28px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-well); }
-.eval div { position: absolute; width: 100%; height: var(--share); background: var(--board-light); border: 0 solid var(--outline); transition: height 180ms cubic-bezier(0.2, 0, 0, 1); }
-/* The two sides are close in color, so a line marks where they meet. */
-.eval.white-below div { bottom: 0; border-top-width: 2px; }
-.eval.black-below div { border-bottom-width: 2px; }
-.eval span { position: absolute; right: 0; left: 0; font: 700 10px/14px var(--mono); letter-spacing: -0.4px; text-align: center; }
-.eval:is(.white-below.white-ahead, .black-below.black-ahead) span { bottom: 4px; }
-.eval:is(.white-below.black-ahead, .black-below.white-ahead) span { top: 4px; }
-cg-board { background: conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0) 0 0 / 25% 25%; }
+.eval { position: relative; flex: none; overflow: hidden; width: 28px; border: 1px solid var(--line); border-radius: 4px; background: var(--eval-black); }
+.eval div { position: absolute; width: 100%; height: var(--share); background: var(--board-light); transition: height 180ms cubic-bezier(0.2, 0, 0, 1); }
+.eval.white-below div { bottom: 0; }
+.eval span { position: absolute; right: 0; left: 0; font: 700 11px/14px var(--mono); letter-spacing: -0.5px; text-align: center; }
+.eval.black-ahead span { color: var(--mark-light); }
+.eval:where(.white-below.white-ahead, .black-below.black-ahead) span { bottom: 4px; }
+.eval:where(.white-below.black-ahead, .black-below.white-ahead) span { top: 4px; }
+cg-board { border-radius: 4px; background: conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0) 0 0 / 25% 25%; }
+cg-board piece { background-position: center; background-repeat: no-repeat; background-size: 86%; }
 /* A two-tone ring, so one of its tones stands out on either square color. */
 cg-board square.best-from { box-shadow: inset 0 0 0 4px var(--accent-strong), inset 0 0 0 6px var(--mark-light); }
 cg-board square.last-move { background: var(--grade, var(--board-highlight)); }
@@ -324,13 +323,25 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 .cg-wrap .cg-shapes { opacity: 0.85; }
 .cg-shapes line[stroke='var(--arrow-played)'] { stroke-dasharray: 0.2 0.18; }
 .grade-icon { color: var(--mark-light); fill: currentColor; font-family: var(--ui); }
-.cg-wrap coords { opacity: 1; font: 600 12px var(--mono); }
+.cg-wrap coords { opacity: 1; font: 600 12px/16px var(--mono); }
 .cg-wrap coords.ranks { top: 0; left: 3px; }
 .cg-wrap coords.ranks coord { transform: none; }
 .cg-wrap coords.files { bottom: 1px; left: 0; padding: 0; text-align: right; text-transform: none; }
 .cg-wrap coords.files coord { padding-right: 3px; }
 .orientation-white coord:nth-child(odd), .orientation-black coord:nth-child(even) { color: var(--board-light); }
 .orientation-white coord:nth-child(even), .orientation-black coord:nth-child(odd) { color: var(--board-dark); }
+/* On dark squares the letter or number gets a chip behind it, where the board has room for one. */
+@media (min-width: 641px) {
+  .cg-wrap coords.ranks { top: 2px; left: 6px; }
+  .cg-wrap coords.files { bottom: 2px; }
+  .cg-wrap coords.files coord { padding-right: 6px; }
+  .cg-wrap coord { position: relative; isolation: isolate; }
+  :is(.orientation-white coord:nth-child(odd), .orientation-black coord:nth-child(even)) { color: var(--text); }
+  :is(.orientation-white coord:nth-child(odd), .orientation-black coord:nth-child(even))::before {
+    position: absolute; z-index: -1; top: 0; left: -4px; width: 15px; height: 16px; border-radius: 4px; background: var(--surface-well); content: '';
+  }
+  .cg-wrap .files coord::before { right: 2px; left: auto; }
+}
 .promotion {
   position: absolute; z-index: 20; inset: 0; display: flex; align-content: center; align-items: center; justify-content: center;
   flex-wrap: wrap; gap: 8px; background: var(--scrim);
@@ -346,21 +357,37 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 /* Review cards */
 .plot { overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-well); cursor: pointer; }
 .plot svg { display: block; }
-.key { color: var(--muted); }
-.key::before { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: currentColor; content: ''; }
+.key { margin-left: 4px; color: var(--muted); }
+.key::before { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--grade); content: ''; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.tabs button { min-height: 30px; }
+.tabs button[aria-selected='true']:enabled { background: var(--surface-raised); color: var(--accent); }
 .legend { color: var(--muted); font-size: 12px; }
 .legend::before { display: inline-block; width: 14px; margin-right: 6px; border-top: 2px solid var(--arrow-best); vertical-align: 4px; content: ''; }
 .legend.played::before { border-top: 2px dashed var(--arrow-played); }
 .legend b { font-family: var(--mono); }
+.coach .footer .row { gap: 4px 12px; margin-bottom: 10px; }
+/* Two buttons side by side, and what each one opens below them. */
+.extras { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.extras > button { padding: 7px 8px; font-size: 12px; }
+.extras > button[aria-expanded='true'] { border-color: var(--accent); background: var(--surface-hover); color: var(--accent); }
+.extras > div { grid-column: 1 / -1; order: 1; }
+.facts { display: grid; gap: 10px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-well); }
+.facts dl { display: grid; gap: 6px; }
+.fact { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; font: 500 12px/16px var(--mono); }
+.fact > :is(dt, .label) { color: var(--muted); font: 600 12px/16px var(--ui); }
+.fact > :last-child { overflow-wrap: break-word; }
+.fact [aria-live] { font-family: var(--ui); }
+.fact b { color: var(--accent); font-family: var(--mono); }
 .moves-card { gap: 0; padding: 0; overflow: hidden; }
 .bar { padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface-bar); }
 .moves { position: relative; max-height: 260px; overflow-y: auto; }
 .moves table { width: 100%; border-spacing: 0; table-layout: fixed; }
 .moves tr + tr > * { border-top: 1px solid var(--line); }
-.moves th { width: 54px; padding: 0 12px; background: var(--surface-bar); color: var(--muted); font: 500 12px/14px var(--mono); text-align: left; }
+.moves th { width: 16.667%; padding: 0 12px; background: var(--surface-bar); color: var(--muted); font: 500 12px/14px var(--mono); text-align: left; }
 .moves td { padding: 0; }
 .moves button {
-  justify-content: space-between; width: 100%; min-height: 34px; padding: 0 10px 0 12px; border: 0; border-radius: 0;
+  justify-content: space-between; width: 100%; min-height: 34px; padding: 0 12px; border: 0; border-radius: 0;
   background: none; font: 500 13px/18px var(--mono);
 }
 @media (hover: hover) {
@@ -369,7 +396,8 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 .moves button:focus-visible { outline-offset: -2px; }
 .moves button[aria-current] { background: var(--surface-hover); color: var(--accent); box-shadow: inset 2px 0 var(--accent); }
 .moves .badge { padding: 2px 7px; }
-.moves .provisional .badge { opacity: 0.65; }
+/* An outline instead of a fill marks a grade the deeper check may still change. */
+.badge.provisional { outline: 1px dashed; outline-offset: -1px; }
 
 /* Game summary */
 .summary { gap: 14px; }
@@ -516,6 +544,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   }
   .titlebar :is(.back, .export) { grid-row: 1 / 3; padding: 0; }
   .titlebar:has(.back) h1 { grid-column: 2 / 4; font-size: 15px; line-height: 20px; }
+  .back + h1 { margin-left: 0; }
   .titlebar:has(.back) .gap { display: none; }
   .titlebar .export { grid-column: 4; }
   .titlebar:has(.back) :is(.chip, [role='status']) { grid-row: 2; padding: 0; border: 0; background: none; font: 500 12px/16px var(--mono); }
@@ -525,23 +554,30 @@ progress::-moz-progress-bar { background: var(--accent); }
   .titlebar .badge.done { color: var(--best-ink); }
 
   .workspace:has(.board-card .eval) { gap: 8px; }
-  .card.board-card { gap: 6px; padding: 0; border: 0; background: none; }
+  .card.board-card { gap: 8px; padding: 0; border: 0; background: none; }
   .board-card:has(.eval) { --bar: 0px; }
   /* The board's parts join the card, so the evaluation bar can go above the players. */
   .board-area, .board.scored { display: contents; }
   .squares { margin: 0 auto; }
-  .eval { order: -1; overflow: visible; width: calc(100% - 52px); height: 12px; margin: 2px 0 2px 52px; border-radius: 6px; }
-  .eval.eval div { width: var(--share); height: 100%; border-width: 0 2px 0 0; border-radius: 6px; transition-property: width; }
-  .eval.eval span { top: -3px; right: auto; bottom: auto; left: -53px; color: var(--accent); font: 700 14px/16px var(--mono); }
+  .eval { order: -1; overflow: visible; width: calc(100% - 58px); height: 12px; margin: 2px 0 2px 58px; border-radius: 6px; }
+  .eval.eval div { width: var(--share); height: 100%; border-radius: 5px; transition-property: width; }
+  .eval.eval span { top: -4px; right: auto; bottom: auto; left: -59px; color: var(--accent); font: 500 13px/18px var(--mono); letter-spacing: 0; }
   .player .side { display: none; }
-  .seat { width: 24px; height: 24px; }
+  .seat { width: 12px; height: 12px; border: 0; background: none; }
+  .seat::after { width: 12px; height: 12px; }
+  .player .heading { font-size: 14px; }
+  .player .chip { font-size: 12px; line-height: 14px; }
   .controls { display: grid; grid-template-columns: repeat(6, 1fr); padding: 0; border: 0; }
   .controls .gap { display: none; }
   .controls button { min-width: 0; min-height: 44px; padding: 0; }
   .controls .icon { width: 22px; height: 22px; }
   .controls .turn { order: 1; grid-column: span 3; min-height: 40px; }
   .controls .turn:last-of-type, .controls .turn ~ .turn { flex-direction: row-reverse; }
-  .coach, .summary { order: -1; }
+  /* The chosen tab's cards join the panel's, so the chart can go between the move and the move list. */
+  .panel .panel { display: contents; }
+  .tabs, .coach, .summary { order: -1; }
+  .tabs button { min-height: 40px; }
+  .score { font: 500 13px/18px var(--mono); letter-spacing: 0; }
   .moves { max-height: 380px; }
   .moves th { width: 38px; padding: 0 8px; }
   .moves button { min-height: 40px; padding: 0 8px; }

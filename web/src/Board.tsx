@@ -8,8 +8,8 @@ import type { Color, Role } from 'chessops/types';
 import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
-import { expected, fromUci, type Grade, type Ply, type Score, terminal, toUci } from './review.ts';
-import { GRADES, ICONS, still } from './ui.tsx';
+import { display, expected, fromUci, type Grade, type Ply, type Score, terminal, toUci } from './review.ts';
+import { GRADES, ICONS, still, usePhone } from './ui.tsx';
 
 export interface Arrow {
   uci: string;
@@ -219,6 +219,7 @@ function brief({ cp, mate, result }: Score): string {
 }
 
 function Evaluation({ score, bottom }: { score: Score | null; bottom: Color }) {
+  const phone = usePhone();
   const white = score ? expected(score, 'white') : 0.5;
   // The number sits at the end of the side that is ahead, where the bar is widest behind it.
   const ahead = white >= 0.5 ? 'white' : 'black';
@@ -230,7 +231,8 @@ function Evaluation({ score, bottom }: { score: Score | null; bottom: Color }) {
       aria-label={`White's expected score ${Math.round(white * 100)}%`}
     >
       <div />
-      {score && <span>{brief(score)}</span>}
+      {/* Phones have the bar on its side, with room for the whole score beside it. */}
+      {score && <span>{phone && score.cp !== null ? display(score) : brief(score)}</span>}
     </div>
   );
 }
