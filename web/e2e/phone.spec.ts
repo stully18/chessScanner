@@ -36,7 +36,7 @@ async function review(page: Page) {
   expect((await card.boundingBox())!.y).toBeLessThan((await page.locator('.plot').boundingBox())!.y);
   await fits(page);
   await page.getByRole('button', { name: 'Start review' }).tap();
-  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await expect(title(page)).toHaveText('Starting position');
 }
 
@@ -128,6 +128,7 @@ test('fits the board and its buttons above the tabs, and replays by tapping', as
   await expect(page.getByRole('row', { name: /^Accuracy/ })).toBeVisible();
   await fits(page);
   await page.getByRole('listitem').getByRole('button', { name: /Nf6/ }).tap();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await expect(title(page)).toHaveText('3... Nf6');
   await page.getByRole('button', { name: 'Before move' }).tap();
   await expect(page.getByRole('button', { name: 'After move' })).toBeVisible();

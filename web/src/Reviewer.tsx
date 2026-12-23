@@ -41,7 +41,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const [details, setDetails] = useState(false);
   /** Whether the summary is open in place of the move details. A review starts there. */
   const [overview, setOverview] = useState(!r.cursor && !r.branch);
-  const [progress, setProgress] = useState(0);
+  const [progress, setProgress] = useState(r.scores.size / r.positions.length / 2);
   const [status, setStatus] = useState('Loading Stockfish…');
   const engine = useRef<Engine | null>(null);
   const playing = useRef(0);
@@ -136,6 +136,13 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     setAnimate(true);
     setReplay({ ply: from, pace });
     frame.current = requestAnimationFrame(draw);
+  }
+
+  /** Leaves the summary. On a phone it can be scrolled far below the board. */
+  function leave(n?: number) {
+    if (phone) scrollTo(0, 0);
+    if (n === undefined) setOverview(false);
+    else seek(n);
   }
 
   function step(direction: 1 | -1, jump = false, repeat = false) {
@@ -365,13 +372,13 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               review={r}
               progress={progress}
               failed={failed}
-              onSelect={seek}
-              onClose={() => setOverview(false)}
+              onSelect={leave}
+              onClose={() => leave()}
             />
           ) : (
             <>
               <section className="card coach" aria-label="Move review">
-                <div className="row">
+                <div className="row wrap">
                   <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
                   {label && (
                     <Badge color={GRADES[label]} grade={label}>
