@@ -323,24 +323,63 @@ cg-board square.move-dest:hover { background: color-mix(in srgb, var(--mark-dark
 .moves .provisional .badge { opacity: 0.65; }
 
 /* Game summary */
-h3 { margin: 0; font: 600 13px/18px var(--heading); }
+.summary { gap: 14px; }
+.summary h2 { font-size: 18px; line-height: 24px; letter-spacing: -0.2px; }
+.summary h3 { margin: 0 0 -6px; font: 600 15px/20px var(--heading); letter-spacing: -0.1px; }
+.state { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-bar); }
+.state.stopped { display: flex; }
+.stopped .icon { width: 20px; height: 20px; color: var(--error); }
 progress { width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--surface-well); accent-color: var(--accent); appearance: none; }
 progress::-webkit-progress-bar { background: var(--surface-well); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
-.grades { width: 100%; border-spacing: 0; table-layout: fixed; }
-.grades th { padding: 0; overflow: hidden; font: 600 13px/18px var(--ui); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.grades thead th { padding-bottom: 6px; text-align: center; }
-.grades tbody tr > * { height: 34px; border-top: 1px solid var(--line); }
-.grades tbody td { text-align: center; }
-.grades .figure { height: 48px; color: var(--accent); font-size: 24px; }
-.grades td button { min-width: 48px; min-height: 28px; padding: 3px 10px; font: 700 14px/18px var(--mono); }
+.grades { overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-bar); }
+.grades table { width: 100%; border-spacing: 0; table-layout: fixed; }
+.grades tr > * { padding: 0; text-align: center; }
+.grades tr > :first-child { width: 50%; padding-left: 12px; text-align: left; }
+.grades tr > :last-child { padding-right: 12px; }
+.grades th { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grades thead th { height: 31px; border-bottom: 1px solid var(--line); background: var(--surface-hover); font: 600 12px/14px var(--ui); letter-spacing: 0.3px; }
+.grades thead th:first-child { color: var(--muted); }
+.grades thead .dot { width: 8px; height: 8px; vertical-align: 0; }
+.grades tbody tr > * { height: 37px; }
+.grades tbody tr + tr > * { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.grades tbody .accuracy > * { height: 45px; background: var(--surface-raised); }
+.grades .accuracy + tr > * { border-top: 1px solid var(--line); }
+.grades .accuracy th { font: 600 15px/20px var(--heading); letter-spacing: -0.1px; }
+.grades .figure { color: var(--accent); }
+.grades .badge, .moments .badge { padding: 2px 8px; }
+.grades .mono { font-size: 13px; }
+/* A count with moves behind it is underlined. */
+.grades td > button {
+  min-width: 48px; min-height: 28px; padding: 3px 10px; border: 0; background: none; font: 500 13px/18px var(--mono);
+  text-decoration: underline var(--accent); text-underline-offset: 4px;
+}
+@media (hover: hover) {
+  .grades td > button:hover:enabled { background: var(--surface-hover); }
+}
+.grades td > button[aria-expanded='true'] { background: var(--surface-well); color: var(--accent); font-weight: 700; }
 .picks { gap: 6px; padding: 8px 0; }
 .picks button { min-height: 30px; padding: 4px 10px; font: 500 12px/16px var(--mono); }
 .moments { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.moments button { flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; white-space: normal; }
-.moments b { font: 700 13px/18px var(--mono); }
+.moments button { flex-direction: column; align-items: stretch; gap: 4px; width: 100%; padding: 10px; border-radius: 4px; background: var(--surface-bar); text-align: left; white-space: normal; }
+@media (hover: hover) {
+  .moments button:hover:enabled { background: var(--surface-hover); }
+}
+.moments b { font: 500 13px/18px var(--mono); }
+.moments .dot { width: 10px; height: 10px; margin: 0; }
+.moments .icon { width: 14px; height: 14px; margin-left: auto; }
 .moments .muted { font-weight: 400; }
+@media (max-width: 640px) {
+  .summary { gap: 12px; }
+  .summary h2 { font-size: 15px; line-height: 20px; letter-spacing: -0.1px; }
+  .summary h2 .icon, .moments .icon { display: none; }
+  .summary .primary { gap: 4px; font-size: 12px; }
+  .grades .accuracy > * { height: 41px; }
+  .grades td > button, .picks button { min-height: 40px; }
+  .moments { gap: 6px; }
+  .moments .badge { margin-left: auto; }
+}
 
 /* Puzzles */
 .objective { padding: 20px; }

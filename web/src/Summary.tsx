@@ -28,7 +28,7 @@ export function Summary({ review: r, progress, failed, onSelect, onClose }: Prop
     <section className="card summary" aria-label="Game summary">
       <div className="row">
         <h2>
-          <Icon name="verified" className="accent" /> Game summary
+          <Icon name="factCheck" className="accent" /> Game summary
         </h2>
         <span className="gap" />
         <button className="primary" onClick={onClose}>
@@ -38,14 +38,17 @@ export function Summary({ review: r, progress, failed, onSelect, onClose }: Prop
       {r.complete ? (
         <Results review={r} onSelect={onSelect} />
       ) : failed ? (
-        <p>Accuracy is unavailable because the analysis stopped. You can still replay and export the game.</p>
+        <div className="state stopped">
+          <Icon name="warning" />
+          <p>Accuracy is unavailable because the analysis stopped. You can still replay and export the game.</p>
+        </div>
       ) : (
-        <>
+        <div className="state">
           <progress aria-label="Analysis progress" value={progress} />
           <p className="muted">
             Stockfish is checking every move. You can start now, and the accuracy will be here when it finishes.
           </p>
-        </>
+        </div>
       )}
     </section>
   );
@@ -73,76 +76,79 @@ function Results({ review: r, onSelect }: { review: Review; onSelect: (n: number
 
   return (
     <>
-      <table className="grades">
-        <thead>
-          <tr>
-            <td />
-            {SIDES.map((color) => (
-              <th key={color} scope="col" title={name(color)}>
-                <span className={`dot ${color}`} aria-hidden="true" />
-                {name(color)}
+      <div className="grades">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="wide-only">Classification</span>
+                <span className="phone-only">Class</span>
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row" title="How well each player's moves held on to their chances, compared with Stockfish's">
-              Accuracy
-            </th>
-            {SIDES.map((color) => (
-              <td key={color} className="figure">
-                {scores[color] === null ? '—' : Math.round(scores[color])}
-              </td>
-            ))}
-          </tr>
-          {rows.map(({ grade, ...moves }) => (
-            <Fragment key={grade}>
-              <tr>
-                <th scope="row">
-                  <Badge tone={GRADES[grade]} grade={grade}>
-                    {grade}
-                  </Badge>
+              {SIDES.map((color) => (
+                <th key={color} scope="col" title={name(color)}>
+                  <span className={`dot ${color}`} aria-hidden="true" />
+                  {name(color)}
                 </th>
-                {SIDES.map((color) => {
-                  const shown = open?.grade === grade && open.color === color;
-                  const count = moves[color].length;
-                  return (
-                    <td key={color}>
-                      {count ? (
-                        <button
-                          className="quiet"
-                          aria-label={`${grade}, ${NAMES[color]}: ${count}`}
-                          aria-expanded={shown}
-                          style={{ color: GRADES[grade].ink }}
-                          onClick={() => setOpen(shown ? null : { grade, color })}
-                        >
-                          {count}
-                        </button>
-                      ) : (
-                        <span className="muted mono">0</span>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-              {open?.grade === grade && (
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="accuracy">
+              <th scope="row" title="How well each player's moves held on to their chances, compared with Stockfish's">
+                Accuracy
+              </th>
+              {SIDES.map((color) => (
+                <td key={color} className="figure">
+                  {scores[color] === null ? '—' : `${Math.round(scores[color])}%`}
+                </td>
+              ))}
+            </tr>
+            {rows.map(({ grade, ...moves }) => (
+              <Fragment key={grade}>
                 <tr>
-                  <td colSpan={3}>
-                    <div className="row wrap picks">
-                      {moves[open.color].map((n) => (
-                        <button key={n} onClick={() => onSelect(n)}>
-                          {r.moves[n]}
-                        </button>
-                      ))}
-                    </div>
-                  </td>
+                  <th scope="row">
+                    <Badge tone={GRADES[grade]} grade={grade}>
+                      {grade}
+                    </Badge>
+                  </th>
+                  {SIDES.map((color) => {
+                    const shown = open?.grade === grade && open.color === color;
+                    const count = moves[color].length;
+                    return (
+                      <td key={color}>
+                        {count ? (
+                          <button
+                            aria-label={`${grade}, ${NAMES[color]}: ${count}`}
+                            aria-expanded={shown}
+                            onClick={() => setOpen(shown ? null : { grade, color })}
+                          >
+                            {count}
+                          </button>
+                        ) : (
+                          <span className="muted mono">0</span>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
-              )}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+                {open?.grade === grade && (
+                  <tr>
+                    <td colSpan={3}>
+                      <div className="row wrap picks">
+                        {moves[open.color].map((n) => (
+                          <button key={n} onClick={() => onSelect(n)}>
+                            {r.moves[n]}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <h3>Key moments</h3>
       {key.length ? (
         <ol className="moments">
@@ -155,6 +161,7 @@ function Results({ review: r, onSelect }: { review: Review; onSelect: (n: number
                   <Badge tone={GRADES[grade]} grade={grade}>
                     {grade}
                   </Badge>
+                  <Icon name="forward" className="accent" />
                 </span>
                 {reason && <span className="muted">{reason}</span>}
               </button>
