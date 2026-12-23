@@ -130,8 +130,9 @@ test('sums up the game first, and leads to its moves', async ({ page }) => {
   await complete(page);
   await expect(card.getByRole('progressbar')).toHaveCount(0);
   const figures = card.getByRole('row', { name: /^Accuracy/ }).getByRole('cell');
-  await expect(figures).toHaveText([/^\d+$/, /^\d+$/]);
-  const [white, black] = (await figures.allTextContents()).map(Number);
+  await expect(figures).toHaveText([/^\d+%$/, /^\d+%$/]);
+  const texts = await figures.allTextContents();
+  const [white, black] = texts.map((text) => parseInt(text));
   expect(white).toBeGreaterThan(black);
   await expect(card.getByRole('rowheader', { name: 'Blunder' })).toBeVisible();
   await expect(card.getByRole('rowheader', { name: 'Missed mate' })).toHaveCount(0);
@@ -155,7 +156,7 @@ test('sums up the game first, and leads to its moves', async ({ page }) => {
   await page.keyboard.press('Home');
   await page.getByRole('button', { name: 'Library' }).last().click();
   await paste(page, GAME);
-  await expect(figures).toHaveText([String(white), String(black)]);
+  await expect(figures).toHaveText(texts);
   await page.keyboard.press('ArrowRight');
   await expect(title(page)).toHaveText('1. e4');
 });
