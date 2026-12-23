@@ -37,6 +37,7 @@ Website (`web/`, TypeScript, React, Vite, chessops, chessground):
 
 - `src/App.tsx` switches between the library (`Library.tsx`, `OpenGame.tsx` for PGN import) and the review screen (`Reviewer.tsx`, with `Board.tsx`, `Momentum.tsx` and `Moves.tsx`). `ui.tsx` holds the page header, shared pieces and grade colors, `icons.tsx` the icons, `style.css` the styling. The look follows the owner's Google Stitch design. Below 640 pixels the phone layout takes over: mostly the phone section of `style.css`, plus `usePhone()` in `ui.tsx` where the content differs.
 - `src/review.ts` handles PGN parsing, review state, and grading. `src/engine.ts` schedules searches over UCI and `src/browserEngine.ts` runs Stockfish in a Web Worker. `src/explain.ts` turns engine lines into the reasons shown with a move, using rules only, and `src/brilliant.ts` decides Brilliant moves.
+- `src/openings.ts` reads the opening names in `src/openings.tsv`, and `Review.recognize()` marks Book moves with them.
 - `src/archive.ts` handles public Chess.com requests.
 - `src/puzzles.ts` and `src/Puzzles.tsx` provide Lichess training puzzles and the session's counts. `src/popularity.ts` finds the most played move in loaded games only, because a public site can't hold a Lichess token.
 - `tests/` holds Vitest tests and `e2e/` Playwright tests. `vercel.json` sets the hosting headers, and `scripts/` copies the engine and records parity data.

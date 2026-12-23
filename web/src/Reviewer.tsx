@@ -10,6 +10,7 @@ import { type Demo, explain } from './explain.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { Momentum } from './Momentum.tsx';
 import { Moves } from './Moves.tsx';
+import { loadOpenings } from './openings.ts';
 import { archiveCounts, summary } from './popularity.ts';
 import { display, expected, follow, type Grade, type Ply, type Review, sanLine, TURNS } from './review.ts';
 import { Badge, GRADES, saveFile, still, usePhone } from './ui.tsx';
@@ -69,6 +70,20 @@ export function Reviewer({ review: r, games, onBack }: Props) {
     current.prioritize(r.cursor, r.branch && { revision: r.revision, ply: r.branch });
     void current.run(r.positions, r);
     return () => current.stop();
+  }, [r]);
+
+  useEffect(() => {
+    let open = true;
+    loadOpenings().then(
+      (book) => {
+        if (!open) return;
+        r.recognize(book);
+        render();
+      },
+      // Without the book, every move keeps Stockfish's grade.
+      () => {},
+    );
+    return () => void (open = false);
   }, [r]);
 
   /** Shows a new position and points the engine at it. */
@@ -188,8 +203,10 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const move = n ? r.positions[n].moves.at(-1)! : undefined;
   const preferred = n ? best?.pv[0] : undefined;
   const preferredSan = preferred && sanLine(r.positions[n - 1], [preferred]).replace(/^\d+\.+ /, '');
-  // A Brilliant move can be a hair behind the engine's favorite. Pointing at another move would only confuse.
-  const differs = preferred !== undefined && preferred !== move && label !== 'Brilliant';
+  // A Brilliant move can be a hair behind the engine's favorite, and an opening move is a choice of its own.
+  // Pointing at another move would only confuse.
+  const settled = label === 'Brilliant' || label === 'Book';
+  const differs = preferred !== undefined && preferred !== move && !settled;
   const arrows: Arrow[] = [];
   if (differs && !r.branch) {
     arrows.push({ uci: move!, kind: 'played' });
@@ -207,7 +224,8 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   } else if (n) {
     const who = r.positions[n - 1].pos.turn === r.side ? 'You' : 'Your opponent';
     takeaway = `${who} played ${r.san(n)}`;
-    if (!preferredSan) takeaway += '.';
+    if (label === 'Book') takeaway += ', a known opening move.';
+    else if (!preferredSan) takeaway += '.';
     else if (label === 'Brilliant') takeaway += ', a sound sacrifice.';
     else if (!differs) takeaway += ', Stockfish’s first choice.';
     else takeaway += `. Stockfish preferred ${preferredSan}.`;
@@ -217,7 +235,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
   const provisional = !!label && TURNS.has(label) && !r.verified.has(n);
   const why = useMemo(
     () =>
-      label && !provisional && best && played
+      label && label !== 'Book' && !provisional && best && played
         ? explain(r.positions[n - 1], r.positions[n], { best, played }, r.replies(n), label, r.side)
         : undefined,
     [r, n, label, provisional, best, played],
@@ -336,12 +354,13 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                 </Badge>
               )}
               <span className="gap" />
-              {label && (
+              {label && best && played && (
                 <span className="muted mono">
-                  {display(best!)} → {display(played!)}
+                  {display(best)} → {display(played)}
                 </span>
               )}
             </div>
+            {!r.branch && r.openings[n] && <p className="muted opening">{r.openings[n]}</p>}
             <p>{takeaway}</p>
             {!r.branch && provisional && !failed && <p className="muted">Checking why…</p>}
             {!r.branch && why && why.text.length > 0 && <p className="why">{why.text.join(' ')}</p>}
@@ -361,7 +380,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               </div>
             )}
             <div className="row wrap footer">
-              {!r.branch && preferredSan && label !== 'Brilliant' && (
+              {!r.branch && preferredSan && !settled && (
                 <>
                   <span className="legend">
                     Best: <b className="best">{preferredSan}</b>

@@ -1,9 +1,11 @@
-import { castlingSide, normalizeMove, type Position } from 'chessops/chess';
+import { castlingSide, Chess, normalizeMove, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { type Game, parseComment, parsePgn, type PgnNodeData, startingPosition } from 'chessops/pgn';
 import { makeSan, makeSanVariation, parseSan } from 'chessops/san';
 import type { Color, Move } from 'chessops/types';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
+
+import type { Openings } from './openings.ts';
 
 export type PgnGame = Game<PgnNodeData>;
 
@@ -33,6 +35,7 @@ export interface Score {
 export type Grade =
   | 'Brilliant'
   | 'Best'
+  | 'Book'
   | 'Good'
   | 'Inaccuracy'
   | 'Mistake'
@@ -50,6 +53,9 @@ export const TURNS: ReadonlySet<Grade> = new Set<Grade>([
   'Found mate',
 ]);
 
+/** The grades an opening move gives up for Book. A known opening can still be a bad one, so mistakes stay. */
+const BOOKISH: ReadonlySet<Grade> = new Set<Grade>(['Best', 'Good', 'Inaccuracy']);
+
 /** chessops writes castling as king takes rook. Engines expect the king's destination. */
 export function toUci(pos: Position, move: Move): string {
   const side = castlingSide(pos, move);
@@ -62,7 +68,7 @@ export function fromUci(pos: Position, uci: string): Move | undefined {
   return move && normalizeMove(pos, move);
 }
 
-const repetitionKey = (pos: Position) => makeFen(pos.toSetup(), { epd: true });
+export const repetitionKey = (pos: Position) => makeFen(pos.toSetup(), { epd: true });
 
 export function first(pos: Position): Ply {
   return { pos, start: makeFen(pos.toSetup()), moves: [], keys: [repetitionKey(pos)] };
@@ -184,6 +190,10 @@ export class Review {
   /** Sound sacrifices, confirmed by the deeper check. */
   brilliant = new Set<number>();
   labels = new Map<number, Grade>();
+  /** The opening's name at each ply. Empty until one is recognized. */
+  openings: string[] = [];
+  /** The last ply of known opening moves. */
+  private book = 0;
   branch: Ply | null = null;
   /** The ply the variation starts from. */
   origin = 0;
@@ -255,6 +265,16 @@ export class Review {
     return played?.pv.slice(this.verified.has(n) ? 1 : 0) ?? [];
   }
 
+  /** Marks the opening moves, up to the last position the book knows. The list has gaps in some move orders. */
+  recognize(book: Openings) {
+    const keys = this.positions.map((ply) => ply.keys.at(-1)!);
+    if (keys[0] !== repetitionKey(Chess.default())) return;
+    this.book = keys.findLastIndex((key) => book.has(key));
+    let name = '';
+    this.openings = keys.map((key) => (name = book.get(key) || name));
+    for (let n = 1; n <= this.book; n++) this.grade(n);
+  }
+
   score(n: number, score: Score) {
     this.scores.set(n, score);
     this.grade(n);
@@ -269,9 +289,15 @@ export class Review {
 
   private grade(n: number) {
     const { best, played } = this.pair(n);
-    if (n < 1 || !best || !played) return;
+    if (n < 1) return;
+    // Checkmate is the end of the game, even when the book has it.
+    const book = n <= this.book && !this.positions[n].pos.isCheckmate();
+    if (!best || !played) {
+      if (book) this.labels.set(n, 'Book');
+      return;
+    }
     const label = classify(best, played, this.positions[n].moves.at(-1)!, this.positions[n - 1].pos.turn);
-    this.labels.set(n, this.brilliant.has(n) ? 'Brilliant' : label);
+    this.labels.set(n, this.brilliant.has(n) ? 'Brilliant' : book && BOOKISH.has(label) ? 'Book' : label);
   }
 
   /** The nearest turning point after (1) or before (-1) the viewed position. */

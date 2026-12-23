@@ -170,6 +170,24 @@ test('explains a bad PGN and can switch games mid-analysis', async ({ page }) =>
   await expect(page.getByText('0 / 2 plies')).toBeVisible();
 });
 
+test('marks opening moves as Book and names the opening', async ({ page }) => {
+  await open(page, '1. e4 c5 2. Nf3 d6 3. a3 h5 *', 'White');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('Sicilian Defense', { exact: true })).toBeVisible();
+  await expect(page.getByText('played c5, a known opening move.')).toBeVisible();
+  await complete(page);
+  await expect(page.getByRole('button', { name: '1... c5 Book' })).toBeVisible();
+  await expect(page.locator('.grade-icon path')).toHaveCount(1);
+  await expect(page.locator('.cg-shapes line')).toHaveCount(0);
+  await expect(page.getByText('Best:')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('book.png') });
+  // The name stays after the book ends, and the engine grades the rest.
+  await page.keyboard.press('End');
+  await expect(page.getByText(/^Sicilian Defense/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^3\.\.\. h5 (?!Book)/ })).toBeVisible();
+});
+
 test('celebrates a sound sacrifice', async ({ page }) => {
   await open(page, '[FEN "r4r1k/6pp/7N/q7/2Q5/8/6PP/6K1 w - - 0 1"]\n\n1. Qg8+ Rxg8 2. Nf7# *', 'White');
   await complete(page);

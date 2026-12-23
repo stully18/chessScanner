@@ -6,6 +6,7 @@ import type { Grade } from './review.ts';
 export const GRADES: Record<Grade, string> = {
   Brilliant: '#22D3EE',
   Best: '#34D399',
+  Book: '#D6B48A',
   Good: '#86EFAC',
   Inaccuracy: '#FBBF24',
   Mistake: '#FB923C',
@@ -22,6 +23,7 @@ const text = (glyphs: string) =>
 export const ICONS: Record<Grade, string> = {
   Brilliant: text('!!'),
   Best: '<path d="M82 7l3.2 7.2 7.8.8-5.9 5.2 1.7 7.7-6.8-4-6.8 4 1.7-7.7-5.9-5.2 7.8-.8z"/>',
+  Book: '<path d="M81 11c-3-2-7-2.5-11-2v17c4-.5 8 0 11 2zM83 11c3-2 7-2.5 11-2v17c-4-.5-8 0-11 2z"/>',
   Good: '<path d="M74 18.5l5.5 5.5 10.5-11" fill="none" stroke="#09100d" stroke-width="4.5"/>',
   Inaccuracy: text('?!'),
   Mistake: text('?'),
