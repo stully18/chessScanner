@@ -332,7 +332,7 @@ test('disables the buttons while loading and ignores a reply after leaving', asy
 });
 
 /** Solved, streak and accuracy. */
-const session = (page: Page) => page.getByRole('region', { name: 'This session' }).locator('dd');
+const session = (page: Page) => page.getByRole('region', { name: "Today's session" }).locator('dd');
 
 test('plays the solution, retries, and counts the session', async ({ page }) => {
   await page.route('https://lichess.org/**', (route) =>

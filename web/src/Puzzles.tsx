@@ -3,7 +3,7 @@ import { parseSquare } from 'chessops/util';
 import { useEffect, useRef, useState } from 'react';
 
 import { Board } from './Board.tsx';
-import { Icon } from './icons.tsx';
+import { Icon, type IconName } from './icons.tsx';
 import {
   attempt,
   DIFFICULTIES,
@@ -35,7 +35,7 @@ export function Puzzles() {
   /** The kind of puzzle being loaded. */
   const [wanted, setWanted] = useState<Difficulty | null>(puzzle?.difficulty ?? null);
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<{ text: string; icon?: IconName }>({ text: '' });
   /** Counts wrong moves since the last status change, to restart the flash. */
   const [wrong, setWrong] = useState(0);
   /** The puzzle a hint was asked for. Every correct move makes a new one, which clears the hint. */
@@ -58,9 +58,10 @@ export function Puzzles() {
     kept = puzzle && { puzzle: replying ? step(puzzle) : puzzle, shown };
   }, [puzzle, shown]);
 
-  function report(message: string) {
+  /** Shows a message under the objective. The `close` icon marks one that went wrong. */
+  function report(text: string, icon?: IconName) {
     setWrong(0);
-    setStatus(message);
+    setStatus({ text, icon });
   }
 
   /** Puts a puzzle on the board, ready to solve. */
@@ -81,7 +82,7 @@ export function Puzzles() {
     }
     setWanted(kind);
     setLoading(true);
-    report('Loading puzzle…');
+    report('Loading puzzle…', 'refresh');
     lichess.puzzle(kind, signal).then(
       (loaded) => {
         if (signal.aborted) return;
@@ -91,7 +92,7 @@ export function Puzzles() {
       (error: Error) => {
         if (signal.aborted) return;
         setLoading(false);
-        report(error.message);
+        report(error.message, 'close');
       },
     );
   }
@@ -109,7 +110,7 @@ export function Puzzles() {
   function showHint() {
     count('miss');
     setHinted(puzzle);
-    report(`Hint: move the ${puzzle!.ply.pos.board.get(parseSquare(from!)!)!.role} on ${from}.`);
+    report(`Hint: move the ${puzzle!.ply.pos.board.get(parseSquare(from!)!)!.role} on ${from}.`, 'hint');
   }
 
   function showSolution() {
@@ -130,7 +131,7 @@ export function Puzzles() {
     if (!next) {
       count('miss');
       setWrong(wrong + 1);
-      setStatus('Incorrect move. Try again.');
+      setStatus({ text: 'Incorrect move. Try again.', icon: 'close' });
       return false;
     }
     // The player's move stands for a moment, and then the opponent replies.
@@ -141,17 +142,18 @@ export function Puzzles() {
       report('');
       return;
     }
-    report('Correct!');
+    report('Correct!', 'verified');
     playing.current = window.setTimeout(() => {
       setPuzzle(next);
       if (finished(next)) count('solved');
-      report(finished(next) ? '' : 'Correct. Find the next move.');
+      report(finished(next) ? '' : 'Correct. Find the next move.', 'verified');
     }, REPLY_MS);
   }
 
   // While loading, the switch shows what is on its way.
   const kind = loading || !puzzle ? wanted : puzzle.difficulty;
   const title = !puzzle ? 'Training puzzle' : over ? (shown ? 'Solution' : 'Solved!') : 'Find the best move';
+  const solving = !!puzzle && !shown && !over;
   const advice = !puzzle
     ? 'Puzzles come from Lichess and need an internet connection.'
     : shown
@@ -193,8 +195,16 @@ export function Puzzles() {
             ))}
           </select>
         </label>
-        <button className="primary" disabled={loading} title="Load a random puzzle" onClick={() => load(difficulty)}>
-          <Icon name="skip" /> Next puzzle
+        <button
+          className="primary"
+          aria-label="Next puzzle"
+          disabled={loading}
+          title="Load a random puzzle"
+          onClick={() => load(difficulty)}
+        >
+          <Icon name="skip" />
+          <span className="wide-only">Next puzzle</span>
+          <span className="phone-only">Next</span>
         </button>
       </div>
       <div className="body puzzle">
@@ -231,12 +241,16 @@ export function Puzzles() {
               <span className="gap" />
               {over && puzzle.theme && <span className="theme">{puzzle.theme}</span>}
             </div>
-            <p className="muted">{advice}</p>
-            <p role="status" className={status ? 'notice' : undefined}>
-              {status && (
-                <span key={wrong} className={wrong ? 'wrong' : undefined}>
-                  {status}
-                </span>
+            {/* Phones leave out how to move, to keep the buttons near the board. */}
+            <p className={solving ? 'muted wide-only' : 'muted'}>{advice}</p>
+            <p role="status" className={status.text ? `notice${status.icon === 'close' ? ' bad' : ''}` : undefined}>
+              {status.text && (
+                <>
+                  {status.icon && <Icon name={status.icon} />}
+                  <span key={wrong} className={wrong ? 'wrong' : undefined}>
+                    {status.text}
+                  </span>
+                </>
               )}
             </p>
             {puzzle && (
@@ -263,8 +277,8 @@ export function Puzzles() {
               </div>
             )}
           </section>
-          <section className="card session-card" aria-label="This session">
-            <h2>This session</h2>
+          <section className="card session-card" aria-label="Today's session">
+            <h2>Today's session</h2>
             <dl className="session">
               <div title="Puzzles you finished yourself">
                 <dt>Solved</dt>

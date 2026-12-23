@@ -198,6 +198,15 @@ test('fits a puzzle and solves it by tapping', async ({ page }) => {
   await tabs(page).getByRole('button', { name: 'Puzzles' }).tap();
   await expect(page.getByText('White to move')).toBeVisible();
   await fits(page);
+  await expect(page.getByRole('button', { name: 'Next puzzle' })).toHaveText('Next', { useInnerText: true });
+  await expect(page.getByText('Move a piece on the board')).toBeHidden();
+  for (const name of ['Next puzzle', 'Hint', 'Show solution', 'Retry']) {
+    expect((await page.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  }
+  // The slimmer switch still takes a tap just above its buttons.
+  const random = (await page.getByRole('button', { name: 'Random' }).boundingBox())!;
+  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [random.x + 4, random.y - 3]);
+  expect(hit).toBe('Random');
   await page.getByRole('button', { name: 'Hint' }).tap();
   await expect(page.getByRole('status')).toHaveText('Hint: move the rook on e1.');
   // Reaching the hint may have scrolled the board's top row under the header.
