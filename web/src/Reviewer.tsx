@@ -14,7 +14,7 @@ import { loadOpenings } from './openings.ts';
 import { archiveCounts, summary } from './popularity.ts';
 import { display, follow, type Ply, type Review, sanLine, TURNS } from './review.ts';
 import { Summary } from './Summary.tsx';
-import { Badge, GRADES, saveFile, still, usePhone } from './ui.tsx';
+import { Badge, GRADES, RESULT_TONES, saveFile, still, usePhone } from './ui.tsx';
 
 const NAME = { white: 'White', black: 'Black' } as const;
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
@@ -293,7 +293,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
         </span>
         <span className="gap" />
         <button className="export" aria-label="Export PGN" onClick={() => saveFile('game.pgn', makePgn(r.game))}>
-          <Icon name="download" className="teal" /> <span className="wide-only">Export PGN</span>
+          <Icon name="download" className="accent" /> <span className="wide-only">Export PGN</span>
         </button>
       </div>
       <div className="body">
@@ -346,7 +346,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
               disabled={!n || !!r.branch}
               onClick={toggle}
             >
-              <Icon name="history" className="teal" />
+              <Icon name="history" className="accent" />
               <span className="wide-only">{before ? 'After move' : 'Before move'}</span> <kbd>B</kbd>
             </button>
             <button aria-label="Flip board" title="Flip board (F)" onClick={flip}>
@@ -358,7 +358,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
           <section className="card">
             <div className="row">
               <h2>
-                <Icon name="chart" className="teal" /> Match momentum
+                <Icon name="chart" className="accent" /> Match momentum
               </h2>
               <span className="gap" />
               <span className="score" title="Positive favors White, negative favors Black">
@@ -381,7 +381,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                 <div className="row wrap">
                   <h2 className="move">{r.branch ? 'Variation' : n ? r.moves[n] : 'Starting position'}</h2>
                   {label && (
-                    <Badge color={GRADES[label]} grade={label}>
+                    <Badge tone={GRADES[label]} grade={label}>
                       {label}
                     </Badge>
                   )}
@@ -405,7 +405,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                     ) : (
                       why!.demos.map((demo) => (
                         <button key={demo.label} onClick={() => show(demo)}>
-                          <Icon name="play" className="teal" /> {demo.label}
+                          <Icon name="play" className="accent" /> {demo.label}
                         </button>
                       ))
                     )}
@@ -418,7 +418,7 @@ export function Reviewer({ review: r, games, onBack }: Props) {
                         Best: <b className="best">{preferredSan}</b>
                       </span>
                       <span className="legend played">
-                        Played: <b style={{ color: label ? GRADES[label] : undefined }}>{r.san(n)}</b>
+                        Played: <b style={{ color: label ? GRADES[label].ink : undefined }}>{r.san(n)}</b>
                       </span>
                     </>
                   )}
@@ -539,7 +539,7 @@ interface PlayerProps {
 }
 
 function Player({ name, rating, color, seconds, result }: PlayerProps) {
-  const outcome =
+  const outcome: keyof typeof RESULT_TONES | '' =
     result === '1/2-1/2' ? 'Draw' : result === '*' ? '' : (result === '1-0') === (color === 'white') ? 'Win' : 'Loss';
   const pad = (value: number) => String(Math.floor(value)).padStart(2, '0');
   return (
@@ -548,7 +548,7 @@ function Player({ name, rating, color, seconds, result }: PlayerProps) {
       <span className="heading">{name}</span>
       <span className="muted mono">{rating}</span>
       {outcome && (
-        <Badge color={{ Win: '#34D399', Loss: '#F87171', Draw: '#4FDBC8' }[outcome]!}>
+        <Badge tone={RESULT_TONES[outcome]}>
           {result} {outcome}
         </Badge>
       )}

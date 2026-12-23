@@ -47,7 +47,8 @@ const PROMOTIONS: [Role, string][] = [
   ['bishop', 'b'],
 ];
 const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
-const brush = (color: string) => ({ key: color.slice(1), color, opacity: 1, lineWidth: 11 });
+/** An arrow style. Its color is the CSS variable of the same name. */
+const brush = (key: string) => ({ key, color: `var(--${key})`, opacity: 1, lineWidth: 11 });
 const shape = ({ uci, kind }: Arrow): DrawShape => {
   const [orig, dest] = squares(uci);
   return { orig, dest, brush: kind === 'best' ? 'green' : 'red' };
@@ -57,13 +58,17 @@ const shape = ({ uci, kind }: Arrow): DrawShape => {
 const badge = (square: Key, name: string, color: string, content: string, opacity = 1): DrawShape => ({
   orig: square,
   customSvg: {
-    html: `<g class="${name}" opacity="${opacity}"><circle cx="82" cy="18" r="19" fill="${color}" stroke="#09100d" stroke-width="3"/>${content}</g>`,
+    html: `<g class="${name}" opacity="${opacity}"><circle cx="82" cy="18" r="19" fill="${color}" stroke="var(--mark-light)" stroke-width="3"/>${content}</g>`,
   },
 });
 const icon = (square: Key, { label, provisional }: NonNullable<Props['grade']>) =>
-  badge(square, 'grade-icon', GRADES[label], ICONS[label], provisional ? 0.65 : 1);
+  badge(square, 'grade-icon', GRADES[label].ink, ICONS[label], provisional ? 0.65 : 1);
 const cross = (square: Key) =>
-  badge(square, 'miss-icon', '#dc2626', '<path d="M75 11l14 14M89 11L75 25" stroke="#fff" stroke-width="5" stroke-linecap="round"/>');
+  badge(square, 'miss-icon', 'var(--arrow-played)', '<path d="M75 11l14 14M89 11L75 25" stroke="var(--mark-light)" stroke-width="5" stroke-linecap="round"/>');
+
+/** The last move's squares take on its grade, light enough for a piece to stand out on them. */
+const tint = (grade: Grade) =>
+  `color-mix(in srgb, color-mix(in srgb, ${GRADES[grade].ink} 60%, var(--mark-light)) 85%, transparent)`;
 
 export function Board({ ply, bottom, arrows, grade, hint, score, animate, slideMs = SLIDE_MS, disabled, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -138,10 +143,10 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, slideM
       drawable: {
         enabled: false,
         brushes: {
-          green: brush('#14B8A6'),
-          red: { ...brush('#F87171'), lineWidth: 8 },
-          blue: brush('#14B8A6'),
-          yellow: brush('#FBBF24'),
+          green: brush('arrow-best'),
+          red: { ...brush('arrow-played'), lineWidth: 8 },
+          blue: brush('arrow-best'),
+          yellow: brush('board-selected'),
         },
       },
     });
@@ -179,7 +184,7 @@ export function Board({ ply, bottom, arrows, grade, hint, score, animate, slideM
     <div className="board-area">
       <div className={score === undefined ? 'board' : 'board scored'}>
         {score !== undefined && <Evaluation score={score} bottom={bottom} />}
-        <div className="squares" style={{ '--grade': grade && GRADES[grade.label] }}>
+        <div className="squares" style={{ '--grade': grade && tint(grade.label) }}>
           <div ref={box} />
           {promotion && (
             <div className="promotion cg-wrap" role="dialog" aria-label="Promote to">

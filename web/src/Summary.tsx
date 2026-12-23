@@ -28,7 +28,7 @@ export function Summary({ review: r, progress, failed, onSelect, onClose }: Prop
     <section className="card summary" aria-label="Game summary">
       <div className="row">
         <h2>
-          <Icon name="verified" className="teal" /> Game summary
+          <Icon name="verified" className="accent" /> Game summary
         </h2>
         <span className="gap" />
         <button className="primary" onClick={onClose}>
@@ -100,7 +100,7 @@ function Results({ review: r, onSelect }: { review: Review; onSelect: (n: number
             <Fragment key={grade}>
               <tr>
                 <th scope="row">
-                  <Badge color={GRADES[grade]} grade={grade}>
+                  <Badge tone={GRADES[grade]} grade={grade}>
                     {grade}
                   </Badge>
                 </th>
@@ -114,7 +114,7 @@ function Results({ review: r, onSelect }: { review: Review; onSelect: (n: number
                           className="quiet"
                           aria-label={`${grade}, ${NAMES[color]}: ${count}`}
                           aria-expanded={shown}
-                          style={{ color: GRADES[grade] }}
+                          style={{ color: GRADES[grade].ink }}
                           onClick={() => setOpen(shown ? null : { grade, color })}
                         >
                           {count}
@@ -152,7 +152,7 @@ function Results({ review: r, onSelect }: { review: Review; onSelect: (n: number
                 <span className="row">
                   <span className={`dot ${r.positions[n - 1].pos.turn}`} aria-hidden="true" />
                   <b>{r.moves[n]}</b>
-                  <Badge color={GRADES[grade]} grade={grade}>
+                  <Badge tone={GRADES[grade]} grade={grade}>
                     {grade}
                   </Badge>
                 </span>

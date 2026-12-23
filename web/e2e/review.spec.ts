@@ -13,8 +13,12 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 /** Opens a pasted game on its summary. */
-async function load(page: Page, pgn: string, side = 'Ben') {
+async function load(page: Page, pgn: string, side?: string) {
   await page.goto('/');
+  await paste(page, pgn, side);
+}
+/** Imports a game from the library, without loading the page again. */
+async function paste(page: Page, pgn: string, side = 'Ben') {
   await page.getByRole('button', { name: 'Import PGN' }).click();
   await page.getByLabel('Or paste a PGN').fill(pgn);
   await page.getByRole('radio', { name: side }).check();
@@ -150,7 +154,7 @@ test('sums up the game first, and leads to its moves', async ({ page }) => {
   // A reopened review keeps its result, and any step leaves the summary.
   await page.keyboard.press('Home');
   await page.getByRole('button', { name: 'Library' }).last().click();
-  await page.getByRole('button', { name: 'Reviewer' }).click();
+  await paste(page, GAME);
   await expect(figures).toHaveText([String(white), String(black)]);
   await page.keyboard.press('ArrowRight');
   await expect(title(page)).toHaveText('1. e4');
@@ -259,14 +263,14 @@ test('celebrates a sound sacrifice', async ({ page }) => {
   await page.screenshot({ path: test.info().outputPath('brilliant.png') });
 });
 
-test('returns to the open game from its tab, and finishes analyzing it', async ({ page }) => {
+test('continues a review when its game is opened again', async ({ page }) => {
   await page.route('https://lichess.org/**', (route) => route.abort());
   await page.goto('/');
   const tabs = page.getByRole('navigation', { name: 'Screens' });
-  const reviewer = tabs.getByRole('button', { name: 'Reviewer' });
-  await expect(reviewer).toBeDisabled();
+  const library = tabs.getByRole('button', { name: 'Library' });
+  await expect(tabs.getByRole('button')).toHaveText(['Library', 'Puzzles']);
   await open(page, GAME);
-  await expect(reviewer).toHaveAttribute('aria-current', 'page');
+  await expect(library).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('ArrowRight');
   await drag(page, 'g8', 'f6', 'black');
   await tabs.getByRole('button', { name: 'Puzzles' }).click();
@@ -274,15 +278,24 @@ test('returns to the open game from its tab, and finishes analyzing it', async (
   // The review's shortcuts are off while it is away.
   await page.keyboard.press('End');
 
-  await reviewer.click();
+  await library.click();
+  await paste(page, GAME);
   await expect(title(page)).toHaveText('Variation');
   await expect(page.getByText('From ply 1 · 1... Nf6')).toBeVisible();
   await complete(page);
   await page.getByRole('button', { name: 'Return to game' }).click();
   await expect(title(page)).toHaveText('1. e4');
-  await tabs.getByRole('button', { name: 'Library' }).click();
-  await reviewer.click();
+  await library.click();
+  await paste(page, GAME);
+  await expect(title(page)).toHaveText('1. e4');
   await complete(page);
+
+  // The other side of the same game is a review of its own.
+  await library.click();
+  await paste(page, GAME, 'Ann');
+  await page.getByRole('button', { name: 'Start review' }).click();
+  await expect(title(page)).toHaveText('Starting position');
+  await expect(page.locator('.squares .cg-wrap')).toHaveClass(/orientation-white/);
   await page.goBack();
   await expect(page.getByRole('button', { name: 'Import PGN' })).toBeVisible();
   errors.length = 0;

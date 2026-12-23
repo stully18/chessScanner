@@ -3,18 +3,31 @@ import { type ReactNode, useSyncExternalStore } from 'react';
 import { Icon, type IconName } from './icons.tsx';
 import type { Grade } from './review.ts';
 
-export const GRADES: Record<Grade, string> = {
-  Brilliant: '#22D3EE',
-  Best: '#34D399',
-  Book: '#D6B48A',
-  Good: '#86EFAC',
-  Inaccuracy: '#FBBF24',
-  Mistake: '#FB923C',
-  Blunder: '#F87171',
-  'Allows mate': '#F87171',
-  'Missed mate': '#FB923C',
-  'Found mate': '#A78BFA',
+/** A badge's colors: what fills it, the text on that, and a strong version for text and dots on light surfaces. */
+export interface Tone {
+  fill: string;
+  on: string;
+  ink: string;
+}
+
+const tone = (name: string): Tone => ({ fill: `var(--${name}-fill)`, on: `var(--${name}-on)`, ink: `var(--${name}-ink)` });
+
+export const GRADES: Record<Grade, Tone> = {
+  Brilliant: tone('brilliant'),
+  Best: tone('best'),
+  Book: tone('book'),
+  Good: tone('good'),
+  Inaccuracy: tone('inaccuracy'),
+  Mistake: tone('mistake'),
+  Blunder: tone('blunder'),
+  'Allows mate': tone('blunder'),
+  'Missed mate': tone('mistake'),
+  'Found mate': { fill: 'var(--accent)', on: 'var(--on-accent)', ink: 'var(--accent)' },
 };
+
+const NEUTRAL: Tone = { fill: 'var(--surface-hover)', on: 'var(--text)', ink: 'var(--muted)' };
+/** The badge colors of a game's result for the player. */
+export const RESULT_TONES = { Win: GRADES.Best, Loss: GRADES.Blunder, Draw: NEUTRAL, Unknown: NEUTRAL };
 
 const text = (glyphs: string) =>
   `<text x="82" y="19" text-anchor="middle" dominant-baseline="central" font-size="27" font-weight="800">${glyphs}</text>`;
@@ -24,7 +37,7 @@ export const ICONS: Record<Grade, string> = {
   Brilliant: text('!!'),
   Best: '<path d="M82 7l3.2 7.2 7.8.8-5.9 5.2 1.7 7.7-6.8-4-6.8 4 1.7-7.7-5.9-5.2 7.8-.8z"/>',
   Book: '<path d="M81 11c-3-2-7-2.5-11-2v17c4-.5 8 0 11 2zM83 11c3-2 7-2.5 11-2v17c-4-.5-8 0-11 2z"/>',
-  Good: '<path d="M74 18.5l5.5 5.5 10.5-11" fill="none" stroke="#09100d" stroke-width="4.5"/>',
+  Good: '<path d="M74 18.5l5.5 5.5 10.5-11" fill="none" stroke="currentColor" stroke-width="4.5"/>',
   Inaccuracy: text('?!'),
   Mistake: text('?'),
   Blunder: text('??'),
@@ -35,14 +48,14 @@ export const ICONS: Record<Grade, string> = {
 
 interface BadgeProps {
   children: ReactNode;
-  color: string;
+  tone: Tone;
   /** Adds the grade's board icon before the text. */
   grade?: Grade;
 }
 
-export function Badge({ children, color, grade }: BadgeProps) {
+export function Badge({ children, tone, grade }: BadgeProps) {
   return (
-    <span className="badge" style={{ background: color }}>
+    <span className="badge" style={{ background: tone.fill, color: tone.on }}>
       {grade && <svg viewBox="66 2 32 32" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[grade] }} />}
       {children}
     </span>
@@ -56,17 +69,15 @@ export interface Account {
   rating?: string;
 }
 
-const TABS: [Screen, string, IconName][] = [
+// A review belongs to the library, so it has no tab of its own.
+const TABS: [Exclude<Screen, 'reviewer'>, string, IconName][] = [
   ['library', 'Library', 'library'],
-  ['reviewer', 'Reviewer', 'reviewer'],
   ['puzzles', 'Puzzles', 'puzzle'],
 ];
 
 interface ShellProps {
   screen: Screen;
   account?: Account;
-  /** Whether a game has been opened, so there is something to review. */
-  opened: boolean;
   onSelect: (screen: Screen) => void;
   /** Asks for another username. */
   onRename: () => void;
@@ -74,7 +85,7 @@ interface ShellProps {
 }
 
 /** The page frame, shared by every screen. */
-export function Shell({ screen, account, opened, onSelect, onRename, children }: ShellProps) {
+export function Shell({ screen, account, onSelect, onRename, children }: ShellProps) {
   const phone = usePhone();
   const chip = account && (
     <>
@@ -92,13 +103,11 @@ export function Shell({ screen, account, opened, onSelect, onRename, children }:
           <span className="heading">chessScanner</span>
           <nav className="segments" aria-label="Screens">
             {TABS.map(([id, label, icon]) => {
-              const locked = id === 'reviewer' && !opened;
+              const current = id === screen || (id === 'library' && screen === 'reviewer');
               return (
                 <button
                   key={id}
-                  aria-current={id === screen ? 'page' : undefined}
-                  disabled={locked}
-                  title={locked ? 'Open a game to review it' : undefined}
+                  aria-current={current ? 'page' : undefined}
                   onClick={() => id !== screen && onSelect(id)}
                 >
                   <Icon name={icon} />

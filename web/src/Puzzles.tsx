@@ -226,7 +226,7 @@ export function Puzzles() {
           <section className="card objective" aria-label="Puzzle">
             <div className="row">
               <h2>
-                <Icon name="think" className="teal" /> {title}
+                <Icon name="think" className="accent" /> {title}
               </h2>
               <span className="gap" />
               {over && puzzle.theme && <span className="theme">{puzzle.theme}</span>}
@@ -244,10 +244,10 @@ export function Puzzles() {
                 {!over && !shown && (
                   <>
                     <button disabled={loading || replying || !!hint} onClick={showHint}>
-                      <Icon name="hint" className="teal" /> Hint
+                      <Icon name="hint" className="accent" /> Hint
                     </button>
                     <button aria-label="Show solution" disabled={loading} onClick={showSolution}>
-                      <Icon name="show" className="orange" />
+                      <Icon name="show" className="accent" />
                       <span className="wide-only">Show solution</span>
                       <span className="phone-only">Solution</span>
                     </button>

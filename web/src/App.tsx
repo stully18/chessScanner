@@ -1,3 +1,4 @@
+import { makePgn } from 'chessops/pgn';
 import { useEffect, useState } from 'react';
 
 import type { ArchiveGame } from './archive.ts';
@@ -22,7 +23,7 @@ function seated({ game, side }: Review): Account | undefined {
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('library');
-  // The last opened game stays, so its tab can return to it.
+  // The last opened game stays, so opening it again continues its review.
   const [opened, setOpened] = useState<Opened | null>(null);
   const [account, setAccount] = useState<Account>();
   // On phones the username box stays closed until the visitor taps their name.
@@ -48,7 +49,6 @@ export function App() {
     <Shell
       screen={screen}
       account={account ?? (opened && screen !== 'library' ? seated(opened.review) : undefined)}
-      opened={!!opened}
       onSelect={show}
       onRename={() => {
         setRenaming(screen !== 'library' || !renaming);
@@ -61,7 +61,9 @@ export function App() {
           onRenaming={setRenaming}
           onAccount={setAccount}
           onOpen={(review, games) => {
-            setOpened({ review, games });
+            const last = opened?.review;
+            const same = last?.side === review.side && makePgn(last.game) === makePgn(review.game);
+            setOpened({ review: same ? last : review, games });
             show('reviewer');
           }}
         />

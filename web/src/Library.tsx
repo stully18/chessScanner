@@ -4,7 +4,7 @@ import { Archive, type ArchiveGame, dayMonths, merge, playerKey, type Row, row }
 import { Icon } from './icons.tsx';
 import { OpenGame } from './OpenGame.tsx';
 import { parse, Review, sideFor } from './review.ts';
-import { type Account, Badge, saveFile, usePhone } from './ui.tsx';
+import { type Account, Badge, RESULT_TONES, saveFile, usePhone } from './ui.tsx';
 
 interface Props {
   onOpen: (review: Review, games: () => ArchiveGame[]) => void;
@@ -16,7 +16,6 @@ interface Props {
 
 const RESULTS = ['Win', 'Draw', 'Loss', 'Unknown'];
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'daily', 'classical'];
-const RESULT_COLORS = { Win: '#34D399', Loss: '#F87171', Draw: '#BBCAC6', Unknown: '#859490' };
 const archive = new Archive();
 
 export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
@@ -183,7 +182,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
       <button className={player ? '' : 'primary'}>
         {player && name.trim().toLowerCase() === player.toLowerCase() ? (
           <>
-            <Icon name="refresh" className="teal" /> Refresh
+            <Icon name="refresh" className="accent" /> Refresh
           </>
         ) : (
           'Load games'
@@ -201,7 +200,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
       <span className="muted">{r.problem}</span>
     ) : (
       <button aria-label={`Review game against ${r.opponent}, ${r.finished}`}>
-        <Icon name="play" className="teal" /> Review
+        <Icon name="play" className="accent" /> Review
       </button>
     );
   const table = (
@@ -227,7 +226,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
               <b>{r.opponent}</b> <span className="muted mono">{r.theirRating}</span>
             </td>
             <td>
-              <Badge color={RESULT_COLORS[r.result]}>{r.result}</Badge>
+              <Badge tone={RESULT_TONES[r.result]}>{r.result}</Badge>
             </td>
             <td className="muted mono">
               {r.speed} · {r.clock}
@@ -246,7 +245,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
             <b className="heading">{r.opponent}</b>
             <span className="muted mono">{r.theirRating}</span>
             <span className="gap" />
-            <Badge color={RESULT_COLORS[r.result]}>{r.result}</Badge>
+            <Badge tone={RESULT_TONES[r.result]}>{r.result}</Badge>
           </div>
           <div className="row muted">
             <span className={`dot ${r.side.toLowerCase()}`} aria-hidden="true" />
@@ -282,7 +281,7 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
           {(!phone || !player || renaming) && usernameForm}
           {phone && player && (
             <button className="square" aria-label="Refresh games" onClick={() => loadPlayer(player)}>
-              <Icon name="refresh" className="teal" />
+              <Icon name="refresh" className="accent" />
             </button>
           )}
           <button className={player ? 'primary' : ''} onClick={() => dialog.current!.showModal()}>
@@ -294,13 +293,13 @@ export function Library({ onOpen, onAccount, renaming, onRenaming }: Props) {
             <section className="stats" aria-label="Summary of the games shown">
               <div className="card stat">
                 <span className="label">
-                  Games shown <Icon name="games" className="teal" />
+                  Games shown <Icon name="games" className="accent" />
                 </span>
                 <span className="figure">{rows.length}</span>
               </div>
               <div className="card stat">
                 <span className="label">
-                  Win / Draw / Loss <Icon name="trend" className="teal" />
+                  Win / Draw / Loss <Icon name="trend" className="accent" />
                 </span>
                 <span>
                   <span className="figure">

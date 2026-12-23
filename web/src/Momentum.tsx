@@ -57,7 +57,7 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
           role="img"
           aria-label="Match momentum. Higher favors White. Use the move list to navigate."
         >
-          <line x1={EDGE} x2={width - EDGE} y1={MIDDLE} y2={MIDDLE} stroke="#526560" strokeDasharray="4 3" />
+          <line x1={EDGE} x2={width - EDGE} y1={MIDDLE} y2={MIDDLE} stroke="var(--line)" strokeDasharray="4 3" />
           {points.map((p, i) => {
             const before = points[i - 1];
             return (
@@ -66,22 +66,23 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
                 <g key={i}>
                   <path
                     d={`M${before.x} ${MIDDLE}V${before.y}L${p.x} ${p.y}V${MIDDLE}Z`}
-                    fill="rgb(20 184 166 / 0.19)"
+                    fill="var(--accent-strong)"
+                    fillOpacity="0.16"
                   />
-                  <line x1={before.x} y1={before.y} x2={p.x} y2={p.y} stroke="#4FDBC8" strokeWidth="2" />
+                  <line x1={before.x} y1={before.y} x2={p.x} y2={p.y} stroke="var(--accent)" strokeWidth="2" />
                 </g>
               )
             );
           })}
-          <line x1={x} x2={x} y1="4" y2={HEIGHT - 4} stroke="#859490" strokeDasharray="1 3" />
+          <line x1={x} x2={x} y1="4" y2={HEIGHT - 4} stroke="var(--outline)" strokeDasharray="1 3" />
           {dots.map(({ n, x, y, grade, current }) => (
             <circle
               key={n}
               cx={x}
               cy={y}
               r={current ? 5.5 : grade && TURNS.has(grade) ? 4 : 2.6}
-              fill={current ? '#DDE4DF' : grade ? GRADES[grade] : '#4FDBC8'}
-              stroke="#09100D"
+              fill={current ? 'var(--surface-raised)' : grade ? GRADES[grade].ink : 'var(--accent)'}
+              stroke="var(--text)"
             />
           ))}
         </svg>
@@ -93,10 +94,10 @@ export function Momentum({ review, focus, onSelect }: { review: Review; focus: n
             : `${review.moves[hover]}   ${hovered ? display(hovered) : 'Pending'}   ${review.labels.get(hover) ?? ''}`}
         </span>
         <span className="gap" />
-        <span className="key" style={{ color: GRADES.Blunder }}>
+        <span className="key" style={{ color: GRADES.Blunder.ink }}>
           Blunder
         </span>
-        <span className="key" style={{ color: GRADES.Best }}>
+        <span className="key" style={{ color: GRADES.Best.ink }}>
           Best
         </span>
       </div>

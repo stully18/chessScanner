@@ -25,12 +25,17 @@ const title = (page: Page) => page.getByRole('region', { name: 'Move review' }).
 const fits = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
-async function review(page: Page) {
-  await page.goto('/');
+/** Imports the game from the library, from Ann's side unless told otherwise. */
+async function paste(page: Page, side = 'Ann') {
   await page.getByRole('button', { name: 'Import PGN' }).tap();
   await page.getByLabel('Or paste a PGN').fill(GAME);
-  await page.getByRole('radio', { name: 'Ann' }).check();
+  await page.getByRole('radio', { name: side }).check();
   await page.getByRole('button', { name: 'Review game' }).tap();
+}
+
+async function review(page: Page) {
+  await page.goto('/');
+  await paste(page);
   // The summary comes right after the board, ahead of the chart.
   const card = page.getByRole('region', { name: 'Game summary' });
   expect((await card.boundingBox())!.y).toBeLessThan((await page.locator('.plot').boundingBox())!.y);
@@ -133,9 +138,17 @@ test('fits the board and its buttons above the tabs, and replays by tapping', as
   await page.getByRole('button', { name: 'Before move' }).tap();
   await expect(page.getByRole('button', { name: 'After move' })).toBeVisible();
 
+  // Each tab takes half the width. Opening the game again continues its review.
+  await expect(tabs(page).getByRole('button')).toHaveText(['Library', 'Puzzles']);
+  const widths = await tabs(page).getByRole('button').evaluateAll((all) => all.map((tab) => tab.clientWidth));
+  expect(widths).toEqual([195, 195]);
   await tabs(page).getByRole('button', { name: 'Library' }).tap();
-  await tabs(page).getByRole('button', { name: 'Reviewer' }).tap();
+  await paste(page);
   await expect(title(page)).toHaveText('3... Nf6');
+  await expect(page.getByRole('status')).toHaveText('Review complete');
+  await tabs(page).getByRole('button', { name: 'Library' }).tap();
+  await paste(page, 'Ben');
+  await expect(page.getByRole('button', { name: 'Start review' })).toBeVisible();
 });
 
 test('moves a piece by dragging or tapping, and scrolls from an empty square', async ({ page, context }) => {

@@ -26,7 +26,7 @@ const Cell = memo(function Cell({ n, san, title, grade, verified, current, onSel
       onClick={() => onSelect(n)}
     >
       <span>{san}</span>
-      {grade && <Badge color={GRADES[grade]}>{grade}</Badge>}
+      {grade && <Badge tone={GRADES[grade]}>{grade}</Badge>}
     </button>
   );
 });
