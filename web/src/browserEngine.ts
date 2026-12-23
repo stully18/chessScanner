@@ -6,9 +6,14 @@ const FOLDER = '/engine/19.0.2/';
 /** Threads need cross-origin isolation, which vercel.json turns on. */
 export const threaded = () => globalThis.crossOriginIsolated === true;
 
-export function browserOptions(): Options {
-  const cores = navigator.hardwareConcurrency || 1;
-  return { threads: Math.max(1, Math.floor(cores / 2)), hashMb: 128 };
+const MAX_ENGINES = 3;
+const HASH_MB = 128;
+
+/** Shares half the processor between a few engines. Two searches at once beat one search with two threads. */
+export function browserOptions(cores = navigator.hardwareConcurrency || 1): Options {
+  const budget = Math.max(1, Math.floor(cores / 2));
+  const engines = Math.min(MAX_ENGINES, budget);
+  return { engines, threads: Math.floor(budget / engines), hashMb: Math.floor(HASH_MB / engines) };
 }
 
 export function openBrowserEngine(): Transport {

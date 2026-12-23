@@ -87,7 +87,7 @@ function review(other: string) {
           resolve({ r, searches });
         }
       },
-      { threads: 1, hashMb: 16 },
+      { engines: 1, threads: 1, hashMb: 16 },
     );
     void engine.run(r.positions);
   });

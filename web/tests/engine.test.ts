@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { browserOptions } from '../src/browserEngine.ts';
 import { Engine, type EngineEvent, parseInfo, type Transport } from '../src/engine.ts';
 import { parse, Review } from '../src/review.ts';
 
@@ -32,7 +33,7 @@ function fake(crash: (search: number) => boolean) {
   return { open, log, opened: () => opened };
 }
 
-function review(open: () => Transport, setup: (engine: Engine) => void = () => {}) {
+function review(open: () => Transport, setup: (engine: Engine) => void = () => {}, engines = 1) {
   return new Promise<EngineEvent[]>((resolve) => {
     const events: EngineEvent[] = [];
     const engine = new Engine(
@@ -44,7 +45,7 @@ function review(open: () => Transport, setup: (engine: Engine) => void = () => {
           resolve(events);
         }
       },
-      { threads: 4, hashMb: 16 },
+      { engines, threads: 4, hashMb: 16 },
     );
     setup(engine);
     void engine.run(positions);
@@ -89,7 +90,7 @@ it('emits nothing after it is stopped', async () => {
       events.push(event);
       if (event.kind === 'score') engine.stop();
     },
-    { threads: 1, hashMb: 16 },
+    { engines: 1, threads: 1, hashMb: 16 },
   );
   await engine.run(positions);
   expect(order(events)).toEqual([0]);
@@ -114,7 +115,7 @@ it('searches only what a reopened review is missing', async () => {
             resolve();
           }
         },
-        { threads: 1, hashMb: 16 },
+        { engines: 1, threads: 1, hashMb: 16 },
       );
       void again.run(reopened.positions, reopened);
     });
@@ -124,4 +125,44 @@ it('searches only what a reopened review is missing', async () => {
   await run(fake(() => false));
   expect(events.map((event) => event.kind)).toEqual(['complete', 'settings', 'score', 'complete']);
   expect(order(events)).toEqual([2]);
+});
+
+it('shares the work between engines', async () => {
+  const engine = fake(() => false);
+  const events = await review(engine.open, () => {}, 3);
+  expect(engine.opened()).toBe(3);
+  expect(order(events).sort()).toEqual([0, 1, 2, 3]);
+  expect(events.filter((event) => event.kind === 'complete')).toHaveLength(1);
+});
+
+it('finishes on the engines that work', async () => {
+  const good = fake(() => false);
+  const bad = fake(() => true);
+  let opened = 0;
+  // The first engine fails every search, its restart included.
+  const open = () => (opened++ === 0 || opened > 2 ? bad : good).open();
+  const events = await review(open, () => {}, 2);
+  expect(order(events).sort()).toEqual([0, 1, 2, 3]);
+  expect(bad.opened()).toBe(2);
+  expect(events.at(-1)).toEqual({ kind: 'complete' });
+});
+
+it('does not wait for an engine that hangs while loading', async () => {
+  const good = fake(() => false);
+  let opened = 0;
+  const silent: Transport = { send: () => {}, onLine: () => {}, onError: () => {}, close: () => {} };
+  const events = await review(() => (opened++ ? good.open() : silent), () => {}, 2);
+  expect(order(events).sort()).toEqual([0, 1, 2, 3]);
+  expect(events.at(-1)).toEqual({ kind: 'complete' });
+});
+
+it('uses at most half the processor', () => {
+  expect([1, 2, 4, 6, 8, 16].map((cores) => browserOptions(cores))).toEqual([
+    { engines: 1, threads: 1, hashMb: 128 },
+    { engines: 1, threads: 1, hashMb: 128 },
+    { engines: 2, threads: 1, hashMb: 64 },
+    { engines: 3, threads: 1, hashMb: 42 },
+    { engines: 3, threads: 1, hashMb: 42 },
+    { engines: 3, threads: 2, hashMb: 42 },
+  ]);
 });
